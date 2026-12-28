@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">The Day Between</string>
+    <string name="how_was_your_day">How was your day?</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Still up?</string>
+    <string name="one_line">One line about today</string>
+    <string name="one_line_hint">Write a quick note about today...</string>
+    <string name="add_more">Add more</string>
+    <string name="open_full_entry">Open full entry</string>
+    <string name="prompts_filled">%1$d of 5 filled</string>
+    <string name="done">Done</string>
+    <string name="back">Back</string>
+    <string name="saved">Saved on this phone</string>
+    <string name="offline_note">Offline only, no internet</string>
+    <string name="past_days">Past days</string>
+    <string name="starred">Starred</string>
+    <string name="all_days">All days</string>
+    <string name="memories">Past days</string>
+    <string name="no_entries_title">Nothing saved yet</string>
+    <string name="no_entries_body">Pick a mood or write a line today. Saved days will show up here.</string>
+    <string name="no_starred_title">No starred notes yet</string>
+    <string name="no_starred_body">Tap the star next to a happy moment or something to remember to keep it here.</string>
+    <string name="stat_days">Days</string>
+    <string name="stat_streak">Streak</string>
+    <string name="stat_starred">Starred</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="star_memory">Star this note</string>
+    <string name="unstar_memory">Remove star</string>
+    <string name="memory_from_before">From earlier</string>
+    <string name="mood_very_bad">Rough</string>
+    <string name="mood_bad">Low</string>
+    <string name="mood_okay">Okay</string>
+    <string name="mood_good">Good</string>
+    <string name="mood_great">Great</string>
+    <string name="field_did">What I did</string>
+    <string name="field_remember">One thing to remember</string>
+    <string name="field_happy">A happy moment</string>
+    <string name="field_frustration">A frustration</string>
+    <string name="field_plan">A future plan</string>
+</resources>

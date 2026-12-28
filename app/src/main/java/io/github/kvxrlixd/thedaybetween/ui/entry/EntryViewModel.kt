@@ -1,0 +1,79 @@
+package io.github.kvxrlixd.thedaybetween.ui.entry
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.kvxrlixd.thedaybetween.DayBetweenApp
+import io.github.kvxrlixd.thedaybetween.data.DayEntry
+import io.github.kvxrlixd.thedaybetween.util.DayClock
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class EntryViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = (application as DayBetweenApp).repository
+    private var loadedTodayDate: String? = null
+
+    /** Null while loading, so nothing can overwrite a saved day by mistake. */
+    var entry by mutableStateOf<DayEntry?>(null)
+        private set
+
+    /** The entry currently open in the full editor (may be today or a past day). */
+    var editingEntry by mutableStateOf<DayEntry?>(null)
+        private set
+
+    val allEntries: StateFlow<List<DayEntry>> = repository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val starredEntries: StateFlow<List<DayEntry>> = repository.observeStarred()
+        .map { list -> list.filter { it.hasStarredMemory } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun refresh() {
+        val today = DayClock.today().toString()
+        if (today == loadedTodayDate) return
+        loadedTodayDate = today
+        entry = null
+        viewModelScope.launch {
+            val loaded = repository.get(today) ?: DayEntry(date = today)
+            if (loadedTodayDate == today) entry = loaded
+        }
+    }
+
+    fun updateToday(change: (DayEntry) -> DayEntry) {
+        val current = entry ?: return
+        val next = change(current).copy(updatedAt = System.currentTimeMillis())
+        entry = next
+        if (editingEntry?.date == next.date) {
+            editingEntry = next
+        }
+        repository.save(next)
+    }
+
+    fun openEntryForEditing(dateIso: String) {
+        val today = entry
+        if (today != null && today.date == dateIso) {
+            editingEntry = today
+            return
+        }
+        editingEntry = null
+        viewModelScope.launch {
+            editingEntry = repository.get(dateIso) ?: DayEntry(date = dateIso)
+        }
+    }
+
+    fun updateEditingEntry(change: (DayEntry) -> DayEntry) {
+        val current = editingEntry ?: return
+        val next = change(current).copy(updatedAt = System.currentTimeMillis())
+        editingEntry = next
+        if (entry?.date == next.date) {
+            entry = next
+        }
+        repository.save(next)
+    }
+}
