@@ -1,34 +1,24 @@
 # The Day Between
 
-An offline Android app that helps people remember their days.
+A daily journal app for Android.
 
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3F5F73)
-![Offline](https://img.shields.io/badge/offline-no%20internet-2F6F4E)
 ![License](https://img.shields.io/badge/license-GPL--3.0-C58A29)
 
-## What it does
+## Features
 
-- **Quick daily check-in:** pick a mood (1 to 5) and write a line about today.
-- **More detail when you want it:** fill out what you did, one thing to remember, a happy moment, a frustration, and a future plan.
-- **Starred memories:** star a happy moment or something worth remembering. A past starred note shows up on the home screen so you can revisit it.
-- **Past days and streaks:** look back through saved days, filter to starred entries, edit older notes, and track consecutive days.
-- **4 am day cutoff:** writing late at night still counts for the day that just ended.
-- **Light and dark themes:** large, readable text, warm paper light mode, dark slate night mode, and simple transitions.
-- **Local autosave:** changes are saved to Room on your phone as you type.
+- **Today screen:** quick mood picker (1 to 5), a one-line note box, optional 7-day mood strip, daily writing prompt, and past starred notes.
+- **Full entry view:** five prompts (what I did, one thing to remember, a happy moment, a frustration, a future plan), star toggles, word count, copy, and delete.
+- **History:** search across all entries, filter by starred or mood, and switch between list view and a color-coded month calendar.
+- **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, and best day of the week.
+- **Daily reminder:** sends a notification at 8:00 pm in your local time zone by default. You can change the time, skip days you already logged, or test it from Settings.
+- **Backup & restore:** export or import JSON backups and save a plain text (.txt) copy of your journal.
+- **Appearance:** System, Light, and Dark themes, optional 24-hour time, and customizable home screen cards.
+- **4 am day cutoff:** late-night entries still count for the day that just ended.
 
 ## Privacy
 
-- No server, account, analytics, or ads.
-- The app has no `INTERNET` permission. The build fails if anything adds it (`checkDebugNoInternet` / `checkReleaseNoInternet`).
-- Cloud backup is turned off (`android:allowBackup="false"`).
-- Your keyboard is a separate app. Its voice typing may send speech online.
-
-## Stack
-
-- Jetpack Compose + Material 3 (no extra icon or chart libraries)
-- Room (SQLite) with `Flow` queries and queued writes via Kotlin `Channel`
-- `EntryViewModel` + `StateFlow`
-- `DayClock` (`java.time`) with JUnit tests
+All notes are stored locally on your phone with Room. There are no accounts, servers, analytics, or ads, and the app does not request the `INTERNET` permission (enforced by a Gradle check at build time).
 
 ## Build
 

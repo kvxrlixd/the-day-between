@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,19 +65,18 @@ fun DayHorizonArc(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp),
+            .height(26.dp),
     ) {
         val horizontalPad = 12.dp.toPx()
         val trackStart = horizontalPad
         val trackEnd = size.width - horizontalPad
         val trackWidth = (trackEnd - trackStart).coerceAtLeast(1f)
-        val centerY = size.height * 0.68f
+        val centerY = size.height * 0.70f
         val clamped = progress.coerceIn(0f, 1f)
         val orbX = trackStart + trackWidth * clamped
         val arcLift = sin(clamped * PI).toFloat() * 11.dp.toPx()
         val orbY = centerY - arcLift
 
-        // Base horizon line
         drawLine(
             color = lineColor,
             start = Offset(trackStart, centerY),
@@ -87,7 +85,6 @@ fun DayHorizonArc(
             cap = StrokeCap.Round,
         )
 
-        // Passed portion of the day
         drawLine(
             color = accentTrack,
             start = Offset(trackStart, centerY),
@@ -96,21 +93,19 @@ fun DayHorizonArc(
             cap = StrokeCap.Round,
         )
 
-        // Soft glowing aura
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(gold.copy(alpha = 0.35f), Color.Transparent),
                 center = Offset(orbX, orbY),
-                radius = 13.dp.toPx() * pulse,
+                radius = 12.dp.toPx() * pulse,
             ),
-            radius = 13.dp.toPx() * pulse,
+            radius = 12.dp.toPx() * pulse,
             center = Offset(orbX, orbY),
         )
 
-        // Golden sun/orb
         drawCircle(
             color = gold,
-            radius = 4.8.dp.toPx(),
+            radius = 4.6.dp.toPx(),
             center = Offset(orbX, orbY),
         )
     }
@@ -124,8 +119,8 @@ fun SaveStatusBadge(
     val extras = DayBetweenTheme.extras
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.92f),
-        exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.95f),
+        enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.92f),
+        exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
         modifier = modifier,
     ) {
         Row(
@@ -133,43 +128,20 @@ fun SaveStatusBadge(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(extras.savedGreenContainer)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 11.dp, vertical = 5.dp),
         ) {
             Icon(
                 imageVector = AppIcons.Check,
                 contentDescription = null,
                 tint = extras.savedGreen,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(14.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = stringResource(R.string.saved),
                 style = MaterialTheme.typography.labelMedium,
                 color = extras.savedGreen,
             )
         }
-    }
-}
-
-@Composable
-fun OfflineBadge(modifier: Modifier = Modifier) {
-    val extras = DayBetweenTheme.extras
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Icon(
-            imageVector = AppIcons.Lock,
-            contentDescription = null,
-            tint = extras.subtleText,
-            modifier = Modifier.size(13.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.offline_note),
-            style = MaterialTheme.typography.labelMedium,
-            color = extras.subtleText,
-        )
     }
 }

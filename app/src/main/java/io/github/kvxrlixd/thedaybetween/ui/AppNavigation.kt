@@ -1,19 +1,29 @@
 package io.github.kvxrlixd.thedaybetween.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,32 +31,107 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.kvxrlixd.thedaybetween.R
+import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.ui.entry.EntryScreen
 import io.github.kvxrlixd.thedaybetween.ui.entry.EntryViewModel
 import io.github.kvxrlixd.thedaybetween.ui.history.HistoryScreen
+import io.github.kvxrlixd.thedaybetween.ui.insights.InsightsScreen
+import io.github.kvxrlixd.thedaybetween.ui.settings.SettingsScreen
 import io.github.kvxrlixd.thedaybetween.ui.today.TodayScreen
 import io.github.kvxrlixd.thedaybetween.util.DayClock
+import io.github.kvxrlixd.thedaybetween.util.ReminderScheduler
 
-private enum class AppRoute { TODAY, ENTRY, HISTORY }
+private enum class AppTab { TODAY, HISTORY, INSIGHTS, SETTINGS }
 
 @Composable
 fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
-    var route by rememberSaveable { mutableStateOf(AppRoute.TODAY) }
-    var previousRoute by rememberSaveable { mutableStateOf(AppRoute.TODAY) }
+    val context = LocalContext.current
+    var activeTab by rememberSaveable { mutableStateOf(AppTab.TODAY) }
+    var editingOpen by rememberSaveable { mutableStateOf(false) }
+    var askedNotifOnce by rememberSaveable { mutableStateOf(false) }
 
+    val settings by viewModel.settings.collectAsState()
     val allEntries by viewModel.allEntries.collectAsState()
     val starredEntries by viewModel.starredEntries.collectAsState()
 
+    val entriesByDate = remember(allEntries) { allEntries.associateBy { it.date } }
     val savedDates = remember(allEntries) { allEntries.map { it.date }.toSet() }
     val streak = remember(savedDates) { DayClock.calculateStreak(savedDates) }
 
-    // Picks up the new date if the app was left open overnight.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            ReminderScheduler.syncWithSettings(context, settings)
+        }
+    }
 
-    Scaffold { padding ->
+    // Ask once on Android 13+ so the 8 pm daily reminder works out of the box.
+    LaunchedEffect(Unit) {
+        if (!askedNotifOnce && settings.reminderEnabled &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotifOnce = true
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Picks up the new date if the app was left open overnight.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh()
+        ReminderScheduler.syncWithSettings(context, settings)
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (!editingOpen) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    val itemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == AppTab.TODAY,
+                        onClick = { activeTab = AppTab.TODAY },
+                        icon = { Icon(AppIcons.Home, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_today)) },
+                        colors = itemColors,
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == AppTab.HISTORY,
+                        onClick = { activeTab = AppTab.HISTORY },
+                        icon = { Icon(AppIcons.History, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_history)) },
+                        colors = itemColors,
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == AppTab.INSIGHTS,
+                        onClick = { activeTab = AppTab.INSIGHTS },
+                        icon = { Icon(AppIcons.Chart, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_insights)) },
+                        colors = itemColors,
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == AppTab.SETTINGS,
+                        onClick = { activeTab = AppTab.SETTINGS },
+                        icon = { Icon(AppIcons.Settings, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_settings)) },
+                        colors = itemColors,
+                    )
+                }
+            }
+        },
+    ) { padding ->
         Box(
             Modifier
                 .fillMaxSize()
@@ -58,64 +143,61 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                 starredEntries.firstOrNull { it.date != todayEntry.date }
             }
 
-            AnimatedContent(
-                targetState = route,
-                transitionSpec = {
-                    val forward = targetState.ordinal >= initialState.ordinal
-                    if (forward) {
-                        (slideInHorizontally(tween(260)) { it / 8 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220)) { -it / 10 } + fadeOut(tween(180)))
-                    } else {
-                        (slideInHorizontally(tween(260)) { -it / 10 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220)) { it / 8 } + fadeOut(tween(180)))
-                    }
-                },
-                label = "screenTransition",
-            ) { screen ->
-                when (screen) {
-                    AppRoute.TODAY -> {
-                        TodayScreen(
+            if (editingOpen) {
+                BackHandler { editingOpen = false }
+                val editing = viewModel.editingEntry ?: return@Box
+                EntryScreen(
+                    entry = editing,
+                    onChange = viewModel::updateEditingEntry,
+                    onDelete = {
+                        viewModel.deleteEditingEntry()
+                        editingOpen = false
+                    },
+                    onDone = { editingOpen = false },
+                )
+            } else {
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "tabTransition",
+                ) { tab ->
+                    when (tab) {
+                        AppTab.TODAY -> TodayScreen(
                             entry = todayEntry,
+                            entriesByDate = entriesByDate,
                             totalDays = allEntries.size,
                             streak = streak,
                             featuredMemory = featuredMemory,
+                            showDailyPrompt = settings.showDailyPrompt,
+                            showWeekStrip = settings.showWeekStrip,
                             onChange = viewModel::updateToday,
                             onAddMore = {
-                                previousRoute = AppRoute.TODAY
                                 viewModel.openEntryForEditing(todayEntry.date)
-                                route = AppRoute.ENTRY
+                                editingOpen = true
                             },
-                            onOpenHistory = { route = AppRoute.HISTORY },
-                            onOpenMemory = { date ->
-                                previousRoute = AppRoute.TODAY
+                            onOpenDate = { date ->
                                 viewModel.openEntryForEditing(date)
-                                route = AppRoute.ENTRY
+                                editingOpen = true
                             },
                         )
-                    }
 
-                    AppRoute.ENTRY -> {
-                        BackHandler { route = previousRoute }
-                        val editing = viewModel.editingEntry ?: return@AnimatedContent
-                        EntryScreen(
-                            entry = editing,
-                            onChange = viewModel::updateEditingEntry,
-                            onDone = { route = previousRoute },
-                        )
-                    }
-
-                    AppRoute.HISTORY -> {
-                        BackHandler { route = AppRoute.TODAY }
-                        HistoryScreen(
+                        AppTab.HISTORY -> HistoryScreen(
                             entries = allEntries,
                             starredEntries = starredEntries,
                             streak = streak,
-                            onBack = { route = AppRoute.TODAY },
                             onSelectEntry = { date ->
-                                previousRoute = AppRoute.HISTORY
                                 viewModel.openEntryForEditing(date)
-                                route = AppRoute.ENTRY
+                                editingOpen = true
                             },
+                        )
+
+                        AppTab.INSIGHTS -> InsightsScreen(entries = allEntries)
+
+                        AppTab.SETTINGS -> SettingsScreen(
+                            settings = settings,
+                            entries = allEntries,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onImportEntries = viewModel::importEntries,
                         )
                     }
                 }

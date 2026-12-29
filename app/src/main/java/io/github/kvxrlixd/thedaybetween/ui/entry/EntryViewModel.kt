@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kvxrlixd.thedaybetween.DayBetweenApp
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
+import io.github.kvxrlixd.thedaybetween.util.AppSettings
 import io.github.kvxrlixd.thedaybetween.util.DayClock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class EntryViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = (application as DayBetweenApp).repository
+    private val app = application as DayBetweenApp
+    private val repository = app.repository
     private var loadedTodayDate: String? = null
 
     /** Null while loading, so nothing can overwrite a saved day by mistake. */
@@ -26,6 +28,8 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
     /** The entry currently open in the full editor (may be today or a past day). */
     var editingEntry by mutableStateOf<DayEntry?>(null)
         private set
+
+    val settings: StateFlow<AppSettings> = app.preferences.settings
 
     val allEntries: StateFlow<List<DayEntry>> = repository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -43,6 +47,10 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
             val loaded = repository.get(today) ?: DayEntry(date = today)
             if (loadedTodayDate == today) entry = loaded
         }
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        app.preferences.update(transform)
     }
 
     fun updateToday(change: (DayEntry) -> DayEntry) {
@@ -75,5 +83,26 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
             entry = next
         }
         repository.save(next)
+    }
+
+    fun deleteEditingEntry() {
+        val current = editingEntry ?: return
+        val date = current.date
+        if (entry?.date == date) {
+            entry = DayEntry(date = date)
+        }
+        editingEntry = DayEntry(date = date)
+        viewModelScope.launch {
+            repository.delete(date)
+        }
+    }
+
+    suspend fun importEntries(entries: List<DayEntry>) {
+        repository.importEntries(entries)
+        val today = entry?.date
+        if (today != null) {
+            val refreshed = repository.get(today)
+            if (refreshed != null) entry = refreshed
+        }
     }
 }

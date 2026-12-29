@@ -29,4 +29,14 @@ class DayRepository(private val dao: DayEntryDao, scope: CoroutineScope) {
     fun save(entry: DayEntry) {
         writes.trySend(entry)
     }
+
+    suspend fun delete(date: String) {
+        dao.delete(date)
+    }
+
+    suspend fun importEntries(entries: List<DayEntry>) {
+        if (entries.isNotEmpty()) {
+            dao.upsertAll(entries)
+        }
+    }
 }

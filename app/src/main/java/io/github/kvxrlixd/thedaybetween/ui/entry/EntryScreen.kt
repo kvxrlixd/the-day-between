@@ -1,5 +1,9 @@
 package io.github.kvxrlixd.thedaybetween.ui.entry
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -23,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,15 +37,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,13 +62,17 @@ import io.github.kvxrlixd.thedaybetween.ui.components.MoodPicker
 import io.github.kvxrlixd.thedaybetween.ui.components.SaveStatusBadge
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
 import io.github.kvxrlixd.thedaybetween.util.DayClock
+import io.github.kvxrlixd.thedaybetween.util.JournalExporter
+import io.github.kvxrlixd.thedaybetween.util.JournalStats
 
 @Composable
 fun EntryScreen(
     entry: DayEntry,
     onChange: ((DayEntry) -> DayEntry) -> Unit,
+    onDelete: () -> Unit,
     onDone: () -> Unit,
 ) {
+    val context = LocalContext.current
     val extras = DayBetweenTheme.extras
     val displayDate = remember(entry.date) { DayClock.formatFullDate(entry.date) }
     val relativeLabel = remember(entry.date) {
@@ -69,6 +82,34 @@ fun EntryScreen(
             else -> null
         }
     }
+    val words = remember(entry) { JournalStats.wordCount(entry) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_confirm_title)) },
+            text = { Text(stringResource(R.string.delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -77,7 +118,7 @@ fun EntryScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        // Top navigation bar
+        // Top bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -94,22 +135,57 @@ fun EntryScreen(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayDate,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                if (relativeLabel != null) {
-                    Text(
-                        text = stringResource(relativeLabel),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (relativeLabel != null) {
+                        Text(
+                            text = stringResource(relativeLabel),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (words > 0) {
+                        Text(
+                            text = "$words ${if (words == 1) "word" else "words"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = extras.subtleText,
+                        )
+                    }
+                }
+            }
+            if (!entry.isEmpty) {
+                IconButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Entry", JournalExporter.formatEntryText(entry)))
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                    },
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Copy,
+                        contentDescription = stringResource(R.string.copy_entry),
+                        tint = extras.subtleText,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                IconButton(onClick = { confirmDelete = true }) {
+                    Icon(
+                        imageVector = AppIcons.Trash,
+                        contentDescription = stringResource(R.string.delete_entry),
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
-            SaveStatusBadge(visible = !entry.isEmpty)
         }
 
         // Mood picker card
@@ -165,7 +241,14 @@ fun EntryScreen(
             onValueChange = { v -> onChange { it.copy(plan = v) } },
         )
 
-        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            SaveStatusBadge(visible = !entry.isEmpty)
+        }
+
         Button(
             onClick = onDone,
             shape = RoundedCornerShape(18.dp),
@@ -175,7 +258,7 @@ fun EntryScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(54.dp),
         ) {
             Icon(
                 imageVector = AppIcons.Check,

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,19 +19,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,27 +47,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.ui.components.DayHorizonArc
 import io.github.kvxrlixd.thedaybetween.ui.components.MoodPicker
-import io.github.kvxrlixd.thedaybetween.ui.components.OfflineBadge
 import io.github.kvxrlixd.thedaybetween.ui.components.SaveStatusBadge
+import io.github.kvxrlixd.thedaybetween.ui.components.moodEmoji
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
+import io.github.kvxrlixd.thedaybetween.util.DailyPrompts
 import io.github.kvxrlixd.thedaybetween.util.DayClock
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun TodayScreen(
     entry: DayEntry,
+    entriesByDate: Map<String, DayEntry>,
     totalDays: Int,
     streak: Int,
     featuredMemory: DayEntry?,
+    showDailyPrompt: Boolean,
+    showWeekStrip: Boolean,
     onChange: ((DayEntry) -> DayEntry) -> Unit,
     onAddMore: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenMemory: (String) -> Unit,
+    onOpenDate: (String) -> Unit,
 ) {
     val extras = DayBetweenTheme.extras
     val now = remember { LocalDateTime.now() }
@@ -69,18 +84,21 @@ fun TodayScreen(
         DayClock.TimeOfDay.EVENING -> R.string.greeting_evening
         DayClock.TimeOfDay.LATE_NIGHT -> R.string.greeting_night
     }
+    val todayDate = remember(entry.date) { LocalDate.parse(entry.date) }
     val displayDate = remember(entry.date) { DayClock.formatFullDate(entry.date) }
     val progress = remember(now) { DayClock.dayProgress(now) }
     val filledCount = entry.filledPromptCount
+    var promptOffset by rememberSaveable { mutableIntStateOf(0) }
+    val promptText = remember(todayDate, promptOffset) { DailyPrompts.forDate(todayDate, promptOffset) }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        // Header row: greeting + memories button
+        // Header row: greeting + date + streak pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -99,62 +117,37 @@ fun TodayScreen(
                     color = extras.subtleText,
                 )
             }
-
-            Surface(
-                onClick = onOpenHistory,
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, extras.cardBorder),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        text = stringResource(R.string.past_days),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
-
-        // Horizon arc showing where we are in the 4am-4am day
-        DayHorizonArc(progress = progress)
-
-        // Hero prompt + subtle streak pill
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.how_was_your_day),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
             if (streak > 0 || totalDays > 0) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(extras.goldContainer)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = if (streak >= 2) "$streak day streak" else "$totalDays ${if (totalDays == 1) "day" else "days"}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = extras.onGoldContainer,
                     )
                 }
             }
+        }
+
+        DayHorizonArc(progress = progress)
+
+        Text(
+            text = stringResource(R.string.how_was_your_day),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+
+        // Optional 7-day strip
+        if (showWeekStrip) {
+            WeekStripCard(
+                today = todayDate,
+                entriesByDate = entriesByDate,
+                onSelectDate = onOpenDate,
+            )
         }
 
         // Mood picker card
@@ -179,11 +172,18 @@ fun TodayScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.one_line),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.one_line),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    SaveStatusBadge(visible = !entry.isEmpty)
+                }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = entry.did,
@@ -210,45 +210,94 @@ fun TodayScreen(
             }
         }
 
-        // Primary CTA button
-        Button(
-            onClick = onAddMore,
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.Edit,
-                contentDescription = null,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = if (filledCount > 1) stringResource(R.string.open_full_entry)
-                else stringResource(R.string.add_more),
-                style = MaterialTheme.typography.labelLarge,
-            )
+        // Optional daily prompt card
+        if (showDailyPrompt) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, extras.cardBorder),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onAddMore() },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.daily_prompt),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = promptText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(onClick = { promptOffset++ }) {
+                        Icon(
+                            imageVector = AppIcons.Refresh,
+                            contentDescription = stringResource(R.string.new_prompt),
+                            tint = extras.subtleText,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+            }
         }
 
-        // Status row: prompt count + animated saved pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            AnimatedVisibility(visible = filledCount > 0, enter = fadeIn(), exit = fadeOut()) {
+        // Primary CTA button + progress bar
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onAddMore,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.prompts_filled, filledCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = extras.subtleText,
+                    text = if (filledCount > 1) stringResource(R.string.open_full_entry)
+                    else stringResource(R.string.add_more),
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
-            SaveStatusBadge(visible = !entry.isEmpty)
+            AnimatedVisibility(visible = filledCount > 0, enter = fadeIn(), exit = fadeOut()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { filledCount / 5f },
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50)),
+                    )
+                    Text(
+                        text = stringResource(R.string.prompts_filled, filledCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = extras.subtleText,
+                    )
+                }
+            }
         }
 
         // Shows one starred note from an earlier day
@@ -266,7 +315,7 @@ fun TodayScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .clickable { onOpenMemory(featuredMemory.date) },
+                        .clickable { onOpenDate(featuredMemory.date) },
                 ) {
                     Row(
                         verticalAlignment = Alignment.Top,
@@ -312,7 +361,83 @@ fun TodayScreen(
             }
         }
 
-        Spacer(Modifier.height(4.dp))
-        OfflineBadge(modifier = Modifier.padding(bottom = 8.dp))
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun WeekStripCard(
+    today: LocalDate,
+    entriesByDate: Map<String, DayEntry>,
+    onSelectDate: (String) -> Unit,
+) {
+    val extras = DayBetweenTheme.extras
+    val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, extras.cardBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            days.forEach { day ->
+                val iso = day.toString()
+                val dayEntry = entriesByDate[iso]
+                val isToday = day == today
+                val moodIdx = dayEntry?.mood?.minus(1)?.takeIf { it in extras.moodTints.indices }
+                val circleBg = when {
+                    moodIdx != null -> extras.moodTints[moodIdx]
+                    dayEntry != null && !dayEntry.isEmpty -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                }
+                val emoji = moodEmoji(dayEntry?.mood)
+                val weekdayLetter = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault())
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectDate(iso) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = weekdayLetter,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isToday) MaterialTheme.colorScheme.primary else extras.subtleText,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(circleBg)
+                            .then(
+                                if (isToday) Modifier.border(
+                                    width = 1.6.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape,
+                                ) else Modifier
+                            ),
+                    ) {
+                        if (emoji != null) {
+                            Text(text = emoji, fontSize = 16.sp)
+                        } else {
+                            Text(
+                                text = day.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isToday) MaterialTheme.colorScheme.primary else extras.subtleText,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

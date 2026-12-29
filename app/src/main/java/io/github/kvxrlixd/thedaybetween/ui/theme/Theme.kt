@@ -1,6 +1,7 @@
 package io.github.kvxrlixd.thedaybetween.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.kvxrlixd.thedaybetween.util.ThemeMode
 
 @Immutable
 data class DayBetweenExtras(
@@ -27,6 +29,7 @@ data class DayBetweenExtras(
     val savedGreenContainer: Color,
     val moodTints: List<Color>,
     val moodBorders: List<Color>,
+    val moodStrong: List<Color>,
 )
 
 private val LightExtras = DayBetweenExtras(
@@ -38,11 +41,11 @@ private val LightExtras = DayBetweenExtras(
     savedGreen = Color(0xFF2F6F4E),
     savedGreenContainer = Color(0xFFE3F2E9),
     moodTints = listOf(
-        Color(0xFFF5E6E4), // 1 - Very bad
-        Color(0xFFF5ECE0), // 2 - Bad
-        Color(0xFFEBEFF2), // 3 - Okay
-        Color(0xFFE3F0E8), // 4 - Good
-        Color(0xFFFDF0D5), // 5 - Great
+        Color(0xFFF5E6E4),
+        Color(0xFFF5ECE0),
+        Color(0xFFEBEFF2),
+        Color(0xFFE3F0E8),
+        Color(0xFFFDF0D5),
     ),
     moodBorders = listOf(
         Color(0xFFD9B2AD),
@@ -50,6 +53,13 @@ private val LightExtras = DayBetweenExtras(
         Color(0xFFB8C7D1),
         Color(0xFFA7CEB6),
         Color(0xFFE7C57D),
+    ),
+    moodStrong = listOf(
+        Color(0xFFB85B52),
+        Color(0xFFC48647),
+        Color(0xFF6B8596),
+        Color(0xFF3E845C),
+        Color(0xFFC58A29),
     ),
 )
 
@@ -74,6 +84,13 @@ private val DarkExtras = DayBetweenExtras(
         Color(0xFF4F6778),
         Color(0xFF46785C),
         Color(0xFF8C723C),
+    ),
+    moodStrong = listOf(
+        Color(0xFFDA7E75),
+        Color(0xFFE0A765),
+        Color(0xFF8FAFC2),
+        Color(0xFF71BD91),
+        Color(0xFFF4C77B),
     ),
 )
 
@@ -104,6 +121,8 @@ private val Light: ColorScheme = lightColorScheme(
     surfaceContainerHigh = Color(0xFFEDE6DA),
     outline = Color(0xFFB7C0C6),
     outlineVariant = Color(0xFFE5DDD0),
+    error = Color(0xFFB3433B),
+    onError = Color(0xFFFFFFFF),
 )
 
 private val Dark: ColorScheme = darkColorScheme(
@@ -131,57 +150,59 @@ private val Dark: ColorScheme = darkColorScheme(
     surfaceContainerHigh = Color(0xFF263038),
     outline = Color(0xFF4A5862),
     outlineVariant = Color(0xFF2B353C),
+    error = Color(0xFFE88B83),
+    onError = Color(0xFF42110D),
 )
 
 private val base = Typography()
 
 private val LargeText = Typography(
     headlineLarge = base.headlineLarge.copy(
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
+        fontSize = 30.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.4).sp,
     ),
     headlineMedium = base.headlineMedium.copy(
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
+        fontSize = 26.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleLarge = base.titleLarge.copy(
-        fontSize = 21.sp,
-        lineHeight = 28.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = base.titleMedium.copy(
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.Medium,
     ),
     bodyLarge = base.bodyLarge.copy(
-        fontSize = 18.sp,
-        lineHeight = 26.sp,
+        fontSize = 17.sp,
+        lineHeight = 25.sp,
     ),
     bodyMedium = base.bodyMedium.copy(
         fontSize = 15.sp,
-        lineHeight = 22.sp,
+        lineHeight = 21.sp,
     ),
     labelLarge = base.labelLarge.copy(
-        fontSize = 17.sp,
+        fontSize = 16.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.1.sp,
     ),
     labelMedium = base.labelMedium.copy(
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.2.sp,
+        letterSpacing = 0.15.sp,
     ),
 )
 
 private val AppShapes = Shapes(
-    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
 )
 
 object DayBetweenTheme {
@@ -191,8 +212,15 @@ object DayBetweenTheme {
 }
 
 @Composable
-fun DayBetweenTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun DayBetweenTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     CompositionLocalProvider(LocalDayBetweenExtras provides if (dark) DarkExtras else LightExtras) {
         MaterialTheme(
             colorScheme = if (dark) Dark else Light,

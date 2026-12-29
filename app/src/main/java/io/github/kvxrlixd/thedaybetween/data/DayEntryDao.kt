@@ -19,6 +19,9 @@ interface DayEntryDao {
     @Upsert
     suspend fun upsert(entry: DayEntry)
 
+    @Upsert
+    suspend fun upsertAll(entries: List<DayEntry>)
+
     @Query("DELETE FROM day_entry WHERE date = :date")
     suspend fun delete(date: String)
 }
