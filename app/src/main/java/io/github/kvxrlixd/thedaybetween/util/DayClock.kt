@@ -5,14 +5,15 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** A new day starts at 4 am, so late-night writing counts for the day just ended. */
+/** Configurable day start hour (default 4 am) so late-night writing counts for yesterday. */
 object DayClock {
-    private const val DAY_STARTS_AT_HOUR = 4L
+    @Volatile
+    var dayStartsAtHour: Long = 4L
 
     enum class TimeOfDay { MORNING, AFTERNOON, EVENING, LATE_NIGHT }
 
     fun today(now: LocalDateTime = LocalDateTime.now()): LocalDate =
-        now.minusHours(DAY_STARTS_AT_HOUR).toLocalDate()
+        now.minusHours(dayStartsAtHour).toLocalDate()
 
     fun timeOfDay(now: LocalDateTime = LocalDateTime.now()): TimeOfDay = when (now.hour) {
         in 4..11 -> TimeOfDay.MORNING
@@ -21,9 +22,10 @@ object DayClock {
         else -> TimeOfDay.LATE_NIGHT
     }
 
-    /** Progress through the current 4 am to 4 am day, from 0f to 1f. */
+    /** Progress through the current cutoff-to-cutoff day, from 0f to 1f. */
     fun dayProgress(now: LocalDateTime = LocalDateTime.now()): Float {
-        val shiftedMinutes = ((now.hour - DAY_STARTS_AT_HOUR.toInt() + 24) % 24) * 60 + now.minute
+        val cutoff = dayStartsAtHour.toInt()
+        val shiftedMinutes = ((now.hour - cutoff + 24) % 24) * 60 + now.minute
         return (shiftedMinutes / 1440f).coerceIn(0f, 1f)
     }
 
@@ -54,4 +56,11 @@ object DayClock {
 
     fun isYesterday(dateIso: String, today: LocalDate = today()): Boolean =
         dateIso == today.minusDays(1).toString()
+
+    fun formatCutoffLabel(hour: Int): String = when (hour) {
+        0 -> "Midnight"
+        12 -> "12 pm"
+        in 1..11 -> "$hour am"
+        else -> "${hour - 12} pm"
+    }
 }

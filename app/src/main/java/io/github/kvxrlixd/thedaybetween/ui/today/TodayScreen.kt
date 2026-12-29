@@ -300,6 +300,55 @@ fun TodayScreen(
             }
         }
 
+        // On this day (1 year ago, or 1 month ago)
+        val onThisDay = remember(entriesByDate, todayDate) {
+            val yearAgo = entriesByDate[todayDate.minusYears(1).toString()]
+            val monthAgo = entriesByDate[todayDate.minusMonths(1).toString()]
+            when {
+                yearAgo != null && !yearAgo.isEmpty -> "1 year ago" to yearAgo
+                monthAgo != null && !monthAgo.isEmpty -> "1 month ago" to monthAgo
+                else -> null
+            }
+        }
+        if (onThisDay != null) {
+            val (label, past) = onThisDay
+            val emoji = moodEmoji(past.mood)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { onOpenDate(past.date) },
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "On this day, $label",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (emoji != null) Text(text = emoji, fontSize = 16.sp)
+                    }
+                    if (past.previewText.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = past.previewText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
         // Shows one starred note from an earlier day
         if (featuredMemory != null) {
             val memoryText = if (featuredMemory.happyStarred && featuredMemory.happy.isNotBlank()) {

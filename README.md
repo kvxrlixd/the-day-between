@@ -7,18 +7,18 @@ A daily journal app for Android.
 
 ## Features
 
-- **Today screen:** quick mood picker (1 to 5), a one-line note box, optional 7-day mood strip, daily writing prompt, and past starred notes.
-- **Full entry view:** five prompts (what I did, one thing to remember, a happy moment, a frustration, a future plan), star toggles, word count, copy, and delete.
+- **Today:** mood picker (1 to 5), quick note box, optional 7-day mood strip, daily writing prompt, **On this day** (1 year or 1 month ago), and starred notes from earlier.
+- **Full entry view:** five prompts (what I did, one thing to remember, a happy moment, a frustration, a future plan), star toggles, word count, copy, delete, and **Undo** snackbar after deleting.
 - **History:** search across all entries, filter by starred or mood, and switch between list view and a color-coded month calendar.
-- **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, and best day of the week.
-- **Daily reminder:** sends a notification at 8:00 pm in your local time zone by default. You can change the time, skip days you already logged, or test it from Settings.
-- **Backup & restore:** export or import JSON backups and save a plain text (.txt) copy of your journal.
-- **Appearance:** System, Light, and Dark themes, optional 24-hour time, and customizable home screen cards.
-- **4 am day cutoff:** late-night entries still count for the day that just ended.
+- **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, **Year in Pixels** (12-month color grid), and best day of the week.
+- **Daily reminder:** 8:00 pm notification in your local time zone with **Snooze 1h** and quick mood actions (**Okay** / **Great**) right on the notification. Customizable time and "skip if already logged" option in Settings.
+- **App lock:** optional 4-digit PIN hashed with PBKDF2WithHmacSHA256, progressive brute-force lockout (30s / 5m / 1h), configurable auto-lock timeout, **Lock now**, and an option to block screenshots and hide recent-app previews (`FLAG_SECURE`).
+- **Backups:** auto-backup to a chosen folder, manual JSON backup/restore, and readable `.txt` export.
+- **Appearance:** System, Light, and Dark themes, text size scale (Small to XL), customizable day cutoff hour (Midnight to 5 am), and 24-hour time option.
 
 ## Privacy
 
-All notes are stored locally on your phone with Room. There are no accounts, servers, analytics, or ads, and the app does not request the `INTERNET` permission (enforced by a Gradle check at build time).
+All notes stay on your phone in a local Room database. There are no accounts, servers, analytics, or ads, and the app does not request the `INTERNET` permission (enforced by a Gradle check at build time).
 
 ## Build
 
@@ -26,7 +26,7 @@ Needs JDK 17 or newer and Android SDK 36.
 
 ```bash
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-bash gradlew testDebugUnitTest assembleDebug
+bash gradlew testDebugUnitTest assembleDebug --no-daemon
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.

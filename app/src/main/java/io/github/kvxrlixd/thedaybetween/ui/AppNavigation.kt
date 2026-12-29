@@ -21,6 +21,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.kvxrlixd.thedaybetween.DayBetweenApp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.ui.entry.EntryScreen
@@ -46,12 +52,17 @@ import io.github.kvxrlixd.thedaybetween.ui.settings.SettingsScreen
 import io.github.kvxrlixd.thedaybetween.ui.today.TodayScreen
 import io.github.kvxrlixd.thedaybetween.util.DayClock
 import io.github.kvxrlixd.thedaybetween.util.ReminderScheduler
+import kotlinx.coroutines.launch
 
 private enum class AppTab { TODAY, HISTORY, INSIGHTS, SETTINGS }
 
 @Composable
 fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
     val context = LocalContext.current
+    val app = context.applicationContext as DayBetweenApp
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var activeTab by rememberSaveable { mutableStateOf(AppTab.TODAY) }
     var editingOpen by rememberSaveable { mutableStateOf(false) }
     var askedNotifOnce by rememberSaveable { mutableStateOf(false) }
@@ -62,7 +73,7 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
 
     val entriesByDate = remember(allEntries) { allEntries.associateBy { it.date } }
     val savedDates = remember(allEntries) { allEntries.map { it.date }.toSet() }
-    val streak = remember(savedDates) { DayClock.calculateStreak(savedDates) }
+    val streak = remember(savedDates, settings.dayCutoffHour) { DayClock.calculateStreak(savedDates) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -72,7 +83,6 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
         }
     }
 
-    // Ask once on Android 13+ so the 8 pm daily reminder works out of the box.
     LaunchedEffect(Unit) {
         if (!askedNotifOnce && settings.reminderEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -83,13 +93,14 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
         }
     }
 
-    // Picks up the new date if the app was left open overnight.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        DayClock.dayStartsAtHour = settings.dayCutoffHour.toLong()
         viewModel.refresh()
         ReminderScheduler.syncWithSettings(context, settings)
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!editingOpen) {
                 NavigationBar(
@@ -150,8 +161,20 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                     entry = editing,
                     onChange = viewModel::updateEditingEntry,
                     onDelete = {
-                        viewModel.deleteEditingEntry()
+                        val deleted = viewModel.deleteEditingEntry()
                         editingOpen = false
+                        if (deleted != null) {
+                            scope.launch {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = "Entry deleted",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    viewModel.undoDelete()
+                                }
+                            }
+                        }
                     },
                     onDone = { editingOpen = false },
                 )
@@ -196,6 +219,7 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                         AppTab.SETTINGS -> SettingsScreen(
                             settings = settings,
                             entries = allEntries,
+                            lockManager = app.lockManager,
                             onUpdateSettings = viewModel::updateSettings,
                             onImportEntries = viewModel::importEntries,
                         )

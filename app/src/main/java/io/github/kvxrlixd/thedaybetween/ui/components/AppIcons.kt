@@ -210,6 +210,25 @@ object AppIcons {
         }
     }
 
+
+    val Lock: ImageVector by lazy {
+        strokeIcon("Lock", width = 2f) {
+            moveTo(7f, 11f); lineTo(17f, 11f)
+            curveTo(18.1f, 11f, 19f, 11.9f, 19f, 13f)
+            lineTo(19f, 19f)
+            curveTo(19f, 20.1f, 18.1f, 21f, 17f, 21f)
+            lineTo(7f, 21f)
+            curveTo(5.9f, 21f, 5f, 20.1f, 5f, 19f)
+            lineTo(5f, 13f)
+            curveTo(5f, 11.9f, 5.9f, 11f, 7f, 11f)
+            close()
+            moveTo(8f, 11f); lineTo(8f, 7.5f)
+            curveTo(8f, 5.01f, 9.79f, 3f, 12f, 3f)
+            curveTo(14.21f, 3f, 16f, 5.01f, 16f, 7.5f)
+            lineTo(16f, 11f)
+        }
+    }
+
     val Edit: ImageVector by lazy {
         strokeIcon("Edit", width = 2f) {
             moveTo(4f, 20f)

@@ -41,6 +41,16 @@ import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.ui.components.MoodOptions
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
+import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
+import io.github.kvxrlixd.thedaybetween.util.DayClock
+import java.time.YearMonth
 import io.github.kvxrlixd.thedaybetween.util.JournalStats
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -209,6 +219,9 @@ fun InsightsScreen(
             }
         }
 
+        // Year in Pixels
+        YearInPixelsCard(entries = entries)
+
         // Best weekday card
         if (insights.bestWeekday != null && insights.bestWeekdayAvg != null) {
             val dayName = insights.bestWeekday.getDisplayName(TextStyle.FULL, Locale.getDefault())
@@ -342,6 +355,135 @@ private fun MoodTrendChart(points: List<Pair<LocalDate, Int?>>) {
                 radius = 5.dp.toPx(),
                 center = Offset(x, y),
             )
+        }
+    }
+}
+
+@Composable
+private fun YearInPixelsCard(entries: List<DayEntry>) {
+    val extras = DayBetweenTheme.extras
+    val currentYear = remember { DayClock.today().year }
+    var year by rememberSaveable { mutableIntStateOf(currentYear) }
+    val byDate = remember(entries) { entries.associateBy { it.date } }
+    val monthLetters = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, extras.cardBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Year in pixels",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { year-- }, modifier = Modifier.size(32.dp)) {
+                        Icon(AppIcons.ChevronLeft, contentDescription = "Previous year", modifier = Modifier.size(18.dp))
+                    }
+                    Text(
+                        text = year.toString(),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    IconButton(
+                        onClick = { year++ },
+                        enabled = year < currentYear,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            AppIcons.ChevronRight,
+                            contentDescription = "Next year",
+                            tint = if (year < currentYear) MaterialTheme.colorScheme.onSurface
+                            else extras.subtleText.copy(alpha = 0.3f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Month headers
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(20.dp))
+                monthLetters.forEach { letter ->
+                    Text(
+                        text = letter,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = extras.subtleText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            for (day in 1..31) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 1.dp),
+                ) {
+                    Text(
+                        text = if (day == 1 || day % 5 == 0) day.toString() else "",
+                        fontSize = 9.sp,
+                        color = extras.subtleText,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(18.dp),
+                    )
+                    for (month in 1..12) {
+                        val ym = YearMonth.of(year, month)
+                        if (day > ym.lengthOfMonth()) {
+                            Spacer(modifier = Modifier.weight(1f).height(9.dp))
+                        } else {
+                            val date = ym.atDay(day)
+                            val entry = byDate[date.toString()]
+                            val color = when {
+                                entry?.mood != null -> extras.moodStrong[(entry.mood - 1).coerceIn(0, 4)]
+                                entry != null && !entry.isEmpty -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(9.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(color),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Rough", fontSize = 10.sp, color = extras.subtleText)
+                (0..4).forEach { idx ->
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(extras.moodStrong[idx]),
+                    )
+                }
+                Text("Great", fontSize = 10.sp, color = extras.subtleText)
+            }
         }
     }
 }

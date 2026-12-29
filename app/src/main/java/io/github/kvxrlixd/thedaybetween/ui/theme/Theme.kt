@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.kvxrlixd.thedaybetween.util.FontScale
 import io.github.kvxrlixd.thedaybetween.util.ThemeMode
 
 @Immutable
@@ -211,9 +212,43 @@ object DayBetweenTheme {
         get() = LocalDayBetweenExtras.current
 }
 
+private fun scaledTypography(factor: Float): Typography = LargeText.copy(
+    headlineLarge = LargeText.headlineLarge.copy(
+        fontSize = LargeText.headlineLarge.fontSize * factor,
+        lineHeight = LargeText.headlineLarge.lineHeight * factor,
+    ),
+    headlineMedium = LargeText.headlineMedium.copy(
+        fontSize = LargeText.headlineMedium.fontSize * factor,
+        lineHeight = LargeText.headlineMedium.lineHeight * factor,
+    ),
+    titleLarge = LargeText.titleLarge.copy(
+        fontSize = LargeText.titleLarge.fontSize * factor,
+        lineHeight = LargeText.titleLarge.lineHeight * factor,
+    ),
+    titleMedium = LargeText.titleMedium.copy(
+        fontSize = LargeText.titleMedium.fontSize * factor,
+        lineHeight = LargeText.titleMedium.lineHeight * factor,
+    ),
+    bodyLarge = LargeText.bodyLarge.copy(
+        fontSize = LargeText.bodyLarge.fontSize * factor,
+        lineHeight = LargeText.bodyLarge.lineHeight * factor,
+    ),
+    bodyMedium = LargeText.bodyMedium.copy(
+        fontSize = LargeText.bodyMedium.fontSize * factor,
+        lineHeight = LargeText.bodyMedium.lineHeight * factor,
+    ),
+    labelLarge = LargeText.labelLarge.copy(
+        fontSize = LargeText.labelLarge.fontSize * factor,
+    ),
+    labelMedium = LargeText.labelMedium.copy(
+        fontSize = LargeText.labelMedium.fontSize * factor,
+    ),
+)
+
 @Composable
 fun DayBetweenTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    fontScale: FontScale = FontScale.NORMAL,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -224,7 +259,7 @@ fun DayBetweenTheme(
     CompositionLocalProvider(LocalDayBetweenExtras provides if (dark) DarkExtras else LightExtras) {
         MaterialTheme(
             colorScheme = if (dark) Dark else Light,
-            typography = LargeText,
+            typography = scaledTypography(fontScale.multiplier),
             shapes = AppShapes,
             content = content,
         )

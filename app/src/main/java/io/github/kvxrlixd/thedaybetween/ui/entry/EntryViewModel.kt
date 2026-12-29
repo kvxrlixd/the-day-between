@@ -9,17 +9,24 @@ import androidx.lifecycle.viewModelScope
 import io.github.kvxrlixd.thedaybetween.DayBetweenApp
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.util.AppSettings
+import io.github.kvxrlixd.thedaybetween.util.AutoBackupHelper
 import io.github.kvxrlixd.thedaybetween.util.DayClock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class EntryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as DayBetweenApp
     private val repository = app.repository
     private var loadedTodayDate: String? = null
+    private var autoBackupJob: Job? = null
+    var lastDeletedEntry: DayEntry? = null
+        private set
 
     /** Null while loading, so nothing can overwrite a saved day by mistake. */
     var entry by mutableStateOf<DayEntry?>(null)
@@ -61,6 +68,7 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
             editingEntry = next
         }
         repository.save(next)
+        scheduleAutoBackup()
     }
 
     fun openEntryForEditing(dateIso: String) {
@@ -83,10 +91,13 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
             entry = next
         }
         repository.save(next)
+        scheduleAutoBackup()
     }
 
-    fun deleteEditingEntry() {
-        val current = editingEntry ?: return
+    fun deleteEditingEntry(): DayEntry? {
+        val current = editingEntry ?: return null
+        if (current.isEmpty) return null
+        lastDeletedEntry = current
         val date = current.date
         if (entry?.date == date) {
             entry = DayEntry(date = date)
@@ -94,6 +105,27 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
         editingEntry = DayEntry(date = date)
         viewModelScope.launch {
             repository.delete(date)
+            scheduleAutoBackup()
+        }
+        return current
+    }
+
+    fun undoDelete() {
+        val restore = lastDeletedEntry ?: return
+        lastDeletedEntry = null
+        if (entry?.date == restore.date) {
+            entry = restore
+        }
+        repository.save(restore)
+        scheduleAutoBackup()
+    }
+
+    private fun scheduleAutoBackup() {
+        val treeUri = app.preferences.current.autoBackupTreeUri ?: return
+        autoBackupJob?.cancel()
+        autoBackupJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(1_500L)
+            AutoBackupHelper.writeBackup(app, treeUri, allEntries.value)
         }
     }
 

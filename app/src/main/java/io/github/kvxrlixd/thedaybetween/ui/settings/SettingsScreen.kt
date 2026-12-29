@@ -2,6 +2,7 @@ package io.github.kvxrlixd.thedaybetween.ui.settings
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -9,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,7 +34,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +48,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
+import io.github.kvxrlixd.thedaybetween.security.AppLockManager
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
+import io.github.kvxrlixd.thedaybetween.ui.lock.LockScreen
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
 import io.github.kvxrlixd.thedaybetween.util.AppSettings
+import io.github.kvxrlixd.thedaybetween.util.AutoBackupHelper
+import io.github.kvxrlixd.thedaybetween.util.DayClock
+import io.github.kvxrlixd.thedaybetween.util.FontScale
 import io.github.kvxrlixd.thedaybetween.util.JournalExporter
 import io.github.kvxrlixd.thedaybetween.util.ReminderReceiver
 import io.github.kvxrlixd.thedaybetween.util.ReminderScheduler
@@ -55,16 +67,87 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private enum class PinFlow { NONE, SET_FIRST, SET_CONFIRM, VERIFY_TO_CHANGE, VERIFY_TO_REMOVE }
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     entries: List<DayEntry>,
+    lockManager: AppLockManager,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onImportEntries: suspend (List<DayEntry>) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extras = DayBetweenTheme.extras
+    val lockEnabled by lockManager.isLockEnabled.collectAsState()
+
+    var pinFlow by remember { mutableStateOf(PinFlow.NONE) }
+    var pendingPin by remember { mutableStateOf("") }
+
+    if (pinFlow != PinFlow.NONE) {
+        when (pinFlow) {
+            PinFlow.SET_FIRST -> LockScreen(
+                lockManager = lockManager,
+                title = "Choose a 4-digit PIN",
+                subtitle = "Used to unlock your journal",
+                allowCancel = true,
+                verifyMode = false,
+                onCancel = { pinFlow = PinFlow.NONE },
+                onPinConfirmed = { first ->
+                    pendingPin = first
+                    pinFlow = PinFlow.SET_CONFIRM
+                },
+            )
+            PinFlow.SET_CONFIRM -> LockScreen(
+                lockManager = lockManager,
+                title = "Confirm your PIN",
+                subtitle = "Enter the same 4 digits again",
+                allowCancel = true,
+                verifyMode = false,
+                onCancel = {
+                    pendingPin = ""
+                    pinFlow = PinFlow.NONE
+                },
+                onPinConfirmed = { second ->
+                    if (second == pendingPin) {
+                        lockManager.setPin(second)
+                        Toast.makeText(context, "PIN lock enabled", Toast.LENGTH_SHORT).show()
+                        pendingPin = ""
+                        pinFlow = PinFlow.NONE
+                    } else {
+                        Toast.makeText(context, "PINs did not match", Toast.LENGTH_SHORT).show()
+                        pendingPin = ""
+                        pinFlow = PinFlow.SET_FIRST
+                    }
+                },
+            )
+            PinFlow.VERIFY_TO_CHANGE -> LockScreen(
+                lockManager = lockManager,
+                title = "Current PIN",
+                subtitle = "Verify before changing your PIN",
+                allowCancel = true,
+                verifyMode = true,
+                onCancel = { pinFlow = PinFlow.NONE },
+                onPinConfirmed = { pinFlow = PinFlow.SET_FIRST },
+            )
+            PinFlow.VERIFY_TO_REMOVE -> LockScreen(
+                lockManager = lockManager,
+                title = "Current PIN",
+                subtitle = "Verify to turn off PIN lock",
+                allowCancel = true,
+                verifyMode = true,
+                onCancel = { pinFlow = PinFlow.NONE },
+                onPinConfirmed = {
+                    lockManager.removePin()
+                    Toast.makeText(context, "PIN lock removed", Toast.LENGTH_SHORT).show()
+                    pinFlow = PinFlow.NONE
+                },
+            )
+            PinFlow.NONE -> Unit
+        }
+        return
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -73,6 +156,28 @@ fun SettingsScreen(
             ReminderScheduler.syncWithSettings(context, settings.copy(reminderEnabled = true))
         } else {
             Toast.makeText(context, "Notification permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val backupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        }
+        val uriStr = uri.toString()
+        onUpdateSettings { it.copy(autoBackupTreeUri = uriStr) }
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                AutoBackupHelper.writeBackup(context, uriStr, entries)
+            }
+            Toast.makeText(
+                context,
+                if (ok) "Auto-backup folder set" else "Could not write to folder",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -155,6 +260,83 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onBackground,
         )
 
+        // Security & Lock card
+        SectionCard(title = "Security & lock") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("PIN lock", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = if (lockEnabled) "4-digit PIN with lockout protection" else "Protect your journal with a PIN",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = extras.subtleText,
+                    )
+                }
+                Switch(
+                    checked = lockEnabled,
+                    onCheckedChange = { wantEnable ->
+                        pinFlow = if (wantEnable) PinFlow.SET_FIRST else PinFlow.VERIFY_TO_REMOVE
+                    },
+                )
+            }
+
+            if (lockEnabled) {
+                HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+                Text("Auto-lock after leaving app", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(0 to "Immediate", 30 to "30s", 60 to "1 min", 300 to "5 min").forEach { (sec, label) ->
+                        FilterChip(
+                            selected = settings.autoLockTimeoutSec == sec,
+                            onClick = { onUpdateSettings { it.copy(autoLockTimeoutSec = sec) } },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(50),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = { pinFlow = PinFlow.VERIFY_TO_CHANGE },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Change PIN")
+                    }
+                    OutlinedButton(
+                        onClick = { lockManager.lockNow() },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Lock now")
+                    }
+                }
+            }
+
+            HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+            ToggleRow(
+                title = "Block screenshots & previews",
+                subtitle = "Hides content in recent apps switcher",
+                checked = settings.blockScreenshots,
+                onCheckedChange = { checked -> onUpdateSettings { it.copy(blockScreenshots = checked) } },
+            )
+        }
+
         // Daily reminder card
         SectionCard(title = "Daily reminder") {
             Row(
@@ -169,10 +351,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Evening check-in",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Text("Evening check-in", style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = "Uses your phone's current time zone",
                         style = MaterialTheme.typography.labelMedium,
@@ -252,8 +431,10 @@ fun SettingsScreen(
             }
         }
 
-        // Appearance & home layout
-        SectionCard(title = "Appearance") {
+        // Appearance & layout
+        SectionCard(title = "Appearance & writing") {
+            Text("Theme", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+            Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
                     val label = when (mode) {
@@ -273,6 +454,49 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            Spacer(Modifier.height(10.dp))
+            Text("Text size", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+            Spacer(Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                FontScale.entries.forEach { scale ->
+                    FilterChip(
+                        selected = settings.fontScale == scale,
+                        onClick = { onUpdateSettings { it.copy(fontScale = scale) } },
+                        label = { Text(scale.label) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text("New day starts at", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+            Spacer(Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                listOf(0, 2, 3, 4, 5).forEach { hour ->
+                    FilterChip(
+                        selected = settings.dayCutoffHour == hour,
+                        onClick = { onUpdateSettings { it.copy(dayCutoffHour = hour) } },
+                        label = { Text(DayClock.formatCutoffLabel(hour)) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
+            }
+
             HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
             ToggleRow(
                 title = "Show 7-day strip on Today",
@@ -299,11 +523,36 @@ fun SettingsScreen(
         // Data & backup
         SectionCard(title = "Data & backup") {
             Text(
-                text = "Export your notes to move them to another phone or keep a personal copy.",
+                text = if (settings.autoBackupTreeUri != null) {
+                    "Auto-backup is active. Your notes are updated in the selected folder when you write."
+                } else {
+                    "Export a copy of your journal, or pick a folder for automatic backups."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = extras.subtleText,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedButton(
+                    onClick = { backupFolderLauncher.launch(null) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (settings.autoBackupTreeUri != null) "Change folder" else "Auto-backup folder")
+                }
+                if (settings.autoBackupTreeUri != null) {
+                    OutlinedButton(
+                        onClick = { onUpdateSettings { it.copy(autoBackupTreeUri = null) } },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Turn off")
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -344,11 +593,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("The Day Between", style = MaterialTheme.typography.bodyLarge)
-                Text("v0.2", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+                Text("v0.3", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "New days begin at 4:00 am so late-night notes stay with the day you lived.",
+                text = "New days currently begin at ${DayClock.formatCutoffLabel(settings.dayCutoffHour)}.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = extras.subtleText,
             )
