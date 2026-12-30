@@ -8,10 +8,13 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,15 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,13 +46,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.security.AppLockManager
+import io.github.kvxrlixd.thedaybetween.security.BiometricHelper
+import io.github.kvxrlixd.thedaybetween.security.LockType
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.ui.lock.LockScreen
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
@@ -67,7 +76,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class PinFlow { NONE, SET_FIRST, SET_CONFIRM, VERIFY_TO_CHANGE, VERIFY_TO_REMOVE }
+private enum class LockFlow {
+    NONE,
+    CHOOSE_TYPE,
+    SET_FIRST,
+    SET_CONFIRM,
+    VERIFY_TO_CHANGE,
+    VERIFY_TO_REMOVE,
+}
+
+private val TimeoutOptions = listOf(
+    0 to "Immediate",
+    30 to "30 seconds",
+    60 to "1 minute",
+    300 to "5 minutes",
+)
+
+private val CutoffOptions = listOf(0, 2, 3, 4, 5)
 
 @Composable
 fun SettingsScreen(
@@ -81,72 +106,182 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val extras = DayBetweenTheme.extras
     val lockEnabled by lockManager.isLockEnabled.collectAsState()
+    val currentLockType by lockManager.lockType.collectAsState()
+    val biometricEnabled by lockManager.biometricEnabled.collectAsState()
+    val hasBiometric = remember(context) { BiometricHelper.canAuthenticate(context) }
 
-    var pinFlow by remember { mutableStateOf(PinFlow.NONE) }
-    var pendingPin by remember { mutableStateOf("") }
+    var lockFlow by remember { mutableStateOf(LockFlow.NONE) }
+    var chosenType by remember { mutableStateOf(LockType.PIN) }
+    var pendingSecret by remember { mutableStateOf("") }
 
-    if (pinFlow != PinFlow.NONE) {
-        when (pinFlow) {
-            PinFlow.SET_FIRST -> LockScreen(
+    var showTimeoutDialog by remember { mutableStateOf(false) }
+    var showFontDialog by remember { mutableStateOf(false) }
+    var showCutoffDialog by remember { mutableStateOf(false) }
+
+    // Modal Lock flows
+    when (lockFlow) {
+        LockFlow.CHOOSE_TYPE -> {
+            AlertDialog(
+                onDismissRequest = { lockFlow = LockFlow.NONE },
+                title = { Text("Choose lock type") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Pick a custom PIN (4 to 12 digits) or a password.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = extras.subtleText,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        DialogOptionRow(
+                            label = "PIN (4 to 12 digits)",
+                            selected = chosenType == LockType.PIN,
+                            onClick = {
+                                chosenType = LockType.PIN
+                                lockFlow = LockFlow.SET_FIRST
+                            },
+                        )
+                        DialogOptionRow(
+                            label = "Password",
+                            selected = chosenType == LockType.PASSWORD,
+                            onClick = {
+                                chosenType = LockType.PASSWORD
+                                lockFlow = LockFlow.SET_FIRST
+                            },
+                        )
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { lockFlow = LockFlow.NONE }) { Text("Cancel") }
+                },
+            )
+        }
+
+        LockFlow.SET_FIRST -> {
+            LockScreen(
                 lockManager = lockManager,
-                title = "Choose a 4-digit PIN",
+                overrideLockType = chosenType,
+                title = if (chosenType == LockType.PIN) "Choose a PIN" else "Choose a password",
                 subtitle = "Used to unlock your journal",
                 allowCancel = true,
                 verifyMode = false,
-                onCancel = { pinFlow = PinFlow.NONE },
-                onPinConfirmed = { first ->
-                    pendingPin = first
-                    pinFlow = PinFlow.SET_CONFIRM
+                allowBiometric = false,
+                onCancel = { lockFlow = LockFlow.NONE },
+                onSecretConfirmed = { first ->
+                    pendingSecret = first
+                    lockFlow = LockFlow.SET_CONFIRM
                 },
             )
-            PinFlow.SET_CONFIRM -> LockScreen(
+            return
+        }
+
+        LockFlow.SET_CONFIRM -> {
+            LockScreen(
                 lockManager = lockManager,
-                title = "Confirm your PIN",
-                subtitle = "Enter the same 4 digits again",
+                overrideLockType = chosenType,
+                title = if (chosenType == LockType.PIN) "Confirm your PIN" else "Confirm your password",
+                subtitle = "Enter it again to finish",
                 allowCancel = true,
                 verifyMode = false,
+                allowBiometric = false,
                 onCancel = {
-                    pendingPin = ""
-                    pinFlow = PinFlow.NONE
+                    pendingSecret = ""
+                    lockFlow = LockFlow.NONE
                 },
-                onPinConfirmed = { second ->
-                    if (second == pendingPin) {
-                        lockManager.setPin(second)
-                        Toast.makeText(context, "PIN lock enabled", Toast.LENGTH_SHORT).show()
-                        pendingPin = ""
-                        pinFlow = PinFlow.NONE
+                onSecretConfirmed = { second ->
+                    if (second == pendingSecret) {
+                        lockManager.setSecret(second, chosenType)
+                        Toast.makeText(
+                            context,
+                            if (chosenType == LockType.PIN) "PIN lock enabled" else "Password lock enabled",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        pendingSecret = ""
+                        lockFlow = LockFlow.NONE
                     } else {
-                        Toast.makeText(context, "PINs did not match", Toast.LENGTH_SHORT).show()
-                        pendingPin = ""
-                        pinFlow = PinFlow.SET_FIRST
+                        Toast.makeText(context, "Did not match. Try again.", Toast.LENGTH_SHORT).show()
+                        pendingSecret = ""
+                        lockFlow = LockFlow.SET_FIRST
                     }
                 },
             )
-            PinFlow.VERIFY_TO_CHANGE -> LockScreen(
+            return
+        }
+
+        LockFlow.VERIFY_TO_CHANGE -> {
+            LockScreen(
                 lockManager = lockManager,
-                title = "Current PIN",
-                subtitle = "Verify before changing your PIN",
+                title = if (currentLockType == LockType.PIN) "Current PIN" else "Current password",
+                subtitle = "Verify before changing lock",
                 allowCancel = true,
                 verifyMode = true,
-                onCancel = { pinFlow = PinFlow.NONE },
-                onPinConfirmed = { pinFlow = PinFlow.SET_FIRST },
+                allowBiometric = false,
+                onCancel = { lockFlow = LockFlow.NONE },
+                onSecretConfirmed = { lockFlow = LockFlow.CHOOSE_TYPE },
             )
-            PinFlow.VERIFY_TO_REMOVE -> LockScreen(
+            return
+        }
+
+        LockFlow.VERIFY_TO_REMOVE -> {
+            LockScreen(
                 lockManager = lockManager,
-                title = "Current PIN",
-                subtitle = "Verify to turn off PIN lock",
+                title = if (currentLockType == LockType.PIN) "Current PIN" else "Current password",
+                subtitle = "Verify to turn off app lock",
                 allowCancel = true,
                 verifyMode = true,
-                onCancel = { pinFlow = PinFlow.NONE },
-                onPinConfirmed = {
-                    lockManager.removePin()
-                    Toast.makeText(context, "PIN lock removed", Toast.LENGTH_SHORT).show()
-                    pinFlow = PinFlow.NONE
+                allowBiometric = false,
+                onCancel = { lockFlow = LockFlow.NONE },
+                onSecretConfirmed = {
+                    lockManager.removeLock()
+                    Toast.makeText(context, "App lock removed", Toast.LENGTH_SHORT).show()
+                    lockFlow = LockFlow.NONE
                 },
             )
-            PinFlow.NONE -> Unit
+            return
         }
-        return
+
+        LockFlow.NONE -> Unit
+    }
+
+    if (showTimeoutDialog) {
+        OptionPickerDialog(
+            title = "Auto-lock after leaving",
+            options = TimeoutOptions.map { it.second },
+            selectedIndex = TimeoutOptions.indexOfFirst { it.first == settings.autoLockTimeoutSec }.coerceAtLeast(0),
+            onSelect = { idx ->
+                val sec = TimeoutOptions[idx].first
+                onUpdateSettings { it.copy(autoLockTimeoutSec = sec) }
+                showTimeoutDialog = false
+            },
+            onDismiss = { showTimeoutDialog = false },
+        )
+    }
+
+    if (showFontDialog) {
+        val entriesList = FontScale.entries
+        OptionPickerDialog(
+            title = "Text size",
+            options = entriesList.map { it.label },
+            selectedIndex = entriesList.indexOf(settings.fontScale).coerceAtLeast(1),
+            onSelect = { idx ->
+                onUpdateSettings { it.copy(fontScale = entriesList[idx]) }
+                showFontDialog = false
+            },
+            onDismiss = { showFontDialog = false },
+        )
+    }
+
+    if (showCutoffDialog) {
+        OptionPickerDialog(
+            title = "New day starts at",
+            options = CutoffOptions.map { DayClock.formatCutoffLabel(it) },
+            selectedIndex = CutoffOptions.indexOf(settings.dayCutoffHour).coerceAtLeast(3),
+            onSelect = { idx ->
+                onUpdateSettings { it.copy(dayCutoffHour = CutoffOptions[idx]) }
+                showCutoffDialog = false
+            },
+            onDismiss = { showCutoffDialog = false },
+        )
     }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -241,11 +376,12 @@ fun SettingsScreen(
         }
     }
 
-    val formattedTime = run {
+    val formattedTime = remember(settings.reminderHour, settings.reminderMinute, settings.use24HourTime) {
         val t = LocalTime.of(settings.reminderHour.coerceIn(0, 23), settings.reminderMinute.coerceIn(0, 59))
         val pattern = if (settings.use24HourTime) "HH:mm" else "h:mm a"
         t.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
     }
+    val timeoutLabel = TimeoutOptions.firstOrNull { it.first == settings.autoLockTimeoutSec }?.second ?: "Immediate"
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -260,7 +396,7 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        // Security & Lock card
+        // Security & lock
         SectionCard(title = "Security & lock") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -274,9 +410,13 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("PIN lock", style = MaterialTheme.typography.titleMedium)
+                    Text("App lock", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = if (lockEnabled) "4-digit PIN with lockout protection" else "Protect your journal with a PIN",
+                        text = if (lockEnabled) {
+                            "${if (currentLockType == LockType.PIN) "PIN" else "Password"} lock active"
+                        } else {
+                            "PIN (4-12 digits) or password"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = extras.subtleText,
                     )
@@ -284,39 +424,40 @@ fun SettingsScreen(
                 Switch(
                     checked = lockEnabled,
                     onCheckedChange = { wantEnable ->
-                        pinFlow = if (wantEnable) PinFlow.SET_FIRST else PinFlow.VERIFY_TO_REMOVE
+                        lockFlow = if (wantEnable) LockFlow.CHOOSE_TYPE else LockFlow.VERIFY_TO_REMOVE
                     },
                 )
             }
 
             if (lockEnabled) {
-                HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
-                Text("Auto-lock after leaving app", style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    listOf(0 to "Immediate", 30 to "30s", 60 to "1 min", 300 to "5 min").forEach { (sec, label) ->
-                        FilterChip(
-                            selected = settings.autoLockTimeoutSec == sec,
-                            onClick = { onUpdateSettings { it.copy(autoLockTimeoutSec = sec) } },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(50),
-                        )
-                    }
+                if (hasBiometric) {
+                    HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+                    ToggleRow(
+                        title = "Fingerprint / face unlock",
+                        subtitle = "Quick unlock alongside your ${if (currentLockType == LockType.PIN) "PIN" else "password"}",
+                        checked = biometricEnabled,
+                        onCheckedChange = { enabled -> lockManager.setBiometricEnabled(enabled) },
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
+
+                HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+                PickerRow(
+                    label = "Auto-lock after leaving",
+                    value = timeoutLabel,
+                    onClick = { showTimeoutDialog = true },
+                )
+
+                HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     OutlinedButton(
-                        onClick = { pinFlow = PinFlow.VERIFY_TO_CHANGE },
+                        onClick = { lockFlow = LockFlow.VERIFY_TO_CHANGE },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("Change PIN")
+                        Text("Change lock")
                     }
                     OutlinedButton(
                         onClick = { lockManager.lockNow() },
@@ -337,7 +478,7 @@ fun SettingsScreen(
             )
         }
 
-        // Daily reminder card
+        // Daily reminder
         SectionCard(title = "Daily reminder") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -375,33 +516,23 @@ fun SettingsScreen(
 
             if (settings.reminderEnabled) {
                 HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    val updated = settings.copy(reminderHour = hour, reminderMinute = minute)
-                                    onUpdateSettings { updated }
-                                    ReminderScheduler.syncWithSettings(context, updated)
-                                },
-                                settings.reminderHour,
-                                settings.reminderMinute,
-                                settings.use24HourTime,
-                            ).show()
-                        }
-                        .padding(vertical = 6.dp),
-                ) {
-                    Text("Reminder time", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = formattedTime,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                PickerRow(
+                    label = "Reminder time",
+                    value = formattedTime,
+                    onClick = {
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minute ->
+                                val updated = settings.copy(reminderHour = hour, reminderMinute = minute)
+                                onUpdateSettings { updated }
+                                ReminderScheduler.syncWithSettings(context, updated)
+                            },
+                            settings.reminderHour,
+                            settings.reminderMinute,
+                            settings.use24HourTime,
+                        ).show()
+                    },
+                )
 
                 HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
                 ToggleRow(
@@ -431,72 +562,24 @@ fun SettingsScreen(
             }
         }
 
-        // Appearance & layout
+        // Appearance & writing (clean rows, no horizontal scrolling!)
         SectionCard(title = "Appearance & writing") {
-            Text("Theme", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    val label = when (mode) {
-                        ThemeMode.SYSTEM -> "System"
-                        ThemeMode.LIGHT -> "Light"
-                        ThemeMode.DARK -> "Dark"
-                    }
-                    FilterChip(
-                        selected = settings.themeMode == mode,
-                        onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
-                        label = { Text(label) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Text("Text size", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
-            Spacer(Modifier.height(4.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                FontScale.entries.forEach { scale ->
-                    FilterChip(
-                        selected = settings.fontScale == scale,
-                        onClick = { onUpdateSettings { it.copy(fontScale = scale) } },
-                        label = { Text(scale.label) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Text("New day starts at", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
-            Spacer(Modifier.height(4.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-            ) {
-                listOf(0, 2, 3, 4, 5).forEach { hour ->
-                    FilterChip(
-                        selected = settings.dayCutoffHour == hour,
-                        onClick = { onUpdateSettings { it.copy(dayCutoffHour = hour) } },
-                        label = { Text(DayClock.formatCutoffLabel(hour)) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
-
+            ThemeSegmentedControl(
+                selected = settings.themeMode,
+                onSelect = { mode -> onUpdateSettings { it.copy(themeMode = mode) } },
+            )
+            HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+            PickerRow(
+                label = "Text size",
+                value = settings.fontScale.label,
+                onClick = { showFontDialog = true },
+            )
+            HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
+            PickerRow(
+                label = "New day starts at",
+                value = DayClock.formatCutoffLabel(settings.dayCutoffHour),
+                onClick = { showCutoffDialog = true },
+            )
             HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 10.dp))
             ToggleRow(
                 title = "Show 7-day strip on Today",
@@ -593,7 +676,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("The Day Between", style = MaterialTheme.typography.bodyLarge)
-                Text("v0.3", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+                Text("v0.4", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
             }
             Spacer(Modifier.height(4.dp))
             Text(
@@ -604,6 +687,140 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ThemeSegmentedControl(
+    selected: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+) {
+    val extras = DayBetweenTheme.extras
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(4.dp),
+    ) {
+        ThemeMode.entries.forEach { mode ->
+            val isSelected = selected == mode
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+                animationSpec = tween(220),
+                label = "segBg_${mode.name}",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else extras.subtleText,
+                animationSpec = tween(220),
+                label = "segFg_${mode.name}",
+            )
+            val label = when (mode) {
+                ThemeMode.SYSTEM -> "System"
+                ThemeMode.LIGHT -> "Light"
+                ThemeMode.DARK -> "Dark"
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(bg)
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 10.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    val extras = DayBetweenTheme.extras
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = AppIcons.ChevronRight,
+                contentDescription = null,
+                tint = extras.subtleText,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OptionPickerDialog(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEachIndexed { index, label ->
+                    DialogOptionRow(
+                        label = label,
+                        selected = index == selectedIndex,
+                        onClick = { onSelect(index) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun DialogOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

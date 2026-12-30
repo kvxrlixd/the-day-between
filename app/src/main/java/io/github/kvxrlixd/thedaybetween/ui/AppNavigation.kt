@@ -6,11 +6,9 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -36,8 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,6 +70,7 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsState()
     val allEntries by viewModel.allEntries.collectAsState()
     val starredEntries by viewModel.starredEntries.collectAsState()
+    val insights by viewModel.insights.collectAsState()
 
     val entriesByDate = remember(allEntries) { allEntries.associateBy { it.date } }
     val savedDates = remember(allEntries) { allEntries.map { it.date }.toSet() }
@@ -179,53 +180,87 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                     onDone = { editingOpen = false },
                 )
             } else {
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                    label = "tabTransition",
-                ) { tab ->
-                    when (tab) {
-                        AppTab.TODAY -> TodayScreen(
-                            entry = todayEntry,
-                            entriesByDate = entriesByDate,
-                            totalDays = allEntries.size,
-                            streak = streak,
-                            featuredMemory = featuredMemory,
-                            showDailyPrompt = settings.showDailyPrompt,
-                            showWeekStrip = settings.showWeekStrip,
-                            onChange = viewModel::updateToday,
-                            onAddMore = {
-                                viewModel.openEntryForEditing(todayEntry.date)
-                                editingOpen = true
-                            },
-                            onOpenDate = { date ->
-                                viewModel.openEntryForEditing(date)
-                                editingOpen = true
-                            },
-                        )
+                // Keep all 4 tabs composed for zero-lag, silky-smooth transitions.
+                TabLayer(visible = activeTab == AppTab.TODAY) {
+                    TodayScreen(
+                        entry = todayEntry,
+                        entriesByDate = entriesByDate,
+                        totalDays = allEntries.size,
+                        streak = streak,
+                        featuredMemory = featuredMemory,
+                        showDailyPrompt = settings.showDailyPrompt,
+                        showWeekStrip = settings.showWeekStrip,
+                        onChange = viewModel::updateToday,
+                        onAddMore = {
+                            viewModel.openEntryForEditing(todayEntry.date)
+                            editingOpen = true
+                        },
+                        onOpenDate = { date ->
+                            viewModel.openEntryForEditing(date)
+                            editingOpen = true
+                        },
+                    )
+                }
 
-                        AppTab.HISTORY -> HistoryScreen(
-                            entries = allEntries,
-                            starredEntries = starredEntries,
-                            streak = streak,
-                            onSelectEntry = { date ->
-                                viewModel.openEntryForEditing(date)
-                                editingOpen = true
-                            },
-                        )
+                TabLayer(visible = activeTab == AppTab.HISTORY) {
+                    HistoryScreen(
+                        entries = allEntries,
+                        starredEntries = starredEntries,
+                        streak = streak,
+                        onSelectEntry = { date ->
+                            viewModel.openEntryForEditing(date)
+                            editingOpen = true
+                        },
+                    )
+                }
 
-                        AppTab.INSIGHTS -> InsightsScreen(entries = allEntries)
+                TabLayer(visible = activeTab == AppTab.INSIGHTS) {
+                    InsightsScreen(
+                        insights = insights,
+                        entriesByDate = entriesByDate,
+                    )
+                }
 
-                        AppTab.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            entries = allEntries,
-                            lockManager = app.lockManager,
-                            onUpdateSettings = viewModel::updateSettings,
-                            onImportEntries = viewModel::importEntries,
-                        )
-                    }
+                TabLayer(visible = activeTab == AppTab.SETTINGS) {
+                    SettingsScreen(
+                        settings = settings,
+                        entries = allEntries,
+                        lockManager = app.lockManager,
+                        onUpdateSettings = viewModel::updateSettings,
+                        onImportEntries = viewModel::importEntries,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabLayer(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        label = "tabAlpha",
+    )
+    val offsetY by animateFloatAsState(
+        targetValue = if (visible) 0f else 18f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "tabOffset",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (visible) 1f else 0f)
+            .graphicsLayer {
+                this.alpha = alpha
+                translationY = offsetY
+            },
+    ) {
+        if (visible || alpha > 0.01f) {
+            content()
         }
     }
 }

@@ -12,7 +12,7 @@ A daily journal app for Android.
 - **History:** search across all entries, filter by starred or mood, and switch between list view and a color-coded month calendar.
 - **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, **Year in Pixels** (12-month color grid), and best day of the week.
 - **Daily reminder:** 8:00 pm notification in your local time zone with **Snooze 1h** and quick mood actions (**Okay** / **Great**) right on the notification. Customizable time and "skip if already logged" option in Settings.
-- **App lock:** optional 4-digit PIN hashed with PBKDF2WithHmacSHA256, progressive brute-force lockout (30s / 5m / 1h), configurable auto-lock timeout, **Lock now**, and an option to block screenshots and hide recent-app previews (`FLAG_SECURE`).
+- **App lock:** optional custom-length PIN (4 to 12 digits), password, or fingerprint/face unlock hashed with PBKDF2WithHmacSHA256, progressive brute-force lockout (30s / 5m / 1h), configurable auto-lock timeout, **Lock now**, and an option to block screenshots and hide recent-app previews (`FLAG_SECURE`).
 - **Backups:** auto-backup to a chosen folder, manual JSON backup/restore, and readable `.txt` export.
 - **Appearance:** System, Light, and Dark themes, text size scale (Small to XL), customizable day cutoff hour (Midnight to 5 am), and 24-hour time option.
 

@@ -211,6 +211,28 @@ object AppIcons {
     }
 
 
+
+    val Fingerprint: ImageVector by lazy {
+        strokeIcon("Fingerprint", width = 1.9f) {
+            moveTo(12f, 3.5f)
+            curveTo(7.5f, 3.5f, 4.5f, 6.8f, 4.5f, 11.2f)
+            moveTo(19.5f, 11.2f)
+            curveTo(19.5f, 6.8f, 16.5f, 3.5f, 12f, 3.5f)
+            moveTo(7.5f, 18.5f)
+            curveTo(7.2f, 16.5f, 7f, 14f, 7f, 11.2f)
+            curveTo(7f, 8.2f, 9.2f, 6.2f, 12f, 6.2f)
+            curveTo(14.8f, 6.2f, 17f, 8.2f, 17f, 11.2f)
+            curveTo(17f, 13.5f, 16.8f, 15.6f, 16.4f, 17.4f)
+            moveTo(10f, 19.8f)
+            curveTo(9.7f, 17f, 9.5f, 14.2f, 9.5f, 11.2f)
+            curveTo(9.5f, 9.7f, 10.6f, 8.7f, 12f, 8.7f)
+            curveTo(13.4f, 8.7f, 14.5f, 9.7f, 14.5f, 11.2f)
+            curveTo(14.5f, 13.5f, 14.2f, 16f, 13.5f, 18.8f)
+            moveTo(12f, 11.5f)
+            curveTo(12f, 14.2f, 11.8f, 17f, 11.4f, 20.2f)
+        }
+    }
+
     val Lock: ImageVector by lazy {
         strokeIcon("Lock", width = 2f) {
             moveTo(7f, 11f); lineTo(17f, 11f)

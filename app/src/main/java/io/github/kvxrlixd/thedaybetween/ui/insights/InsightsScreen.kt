@@ -19,49 +19,50 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
+import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.ui.components.MoodOptions
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextAlign
-import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
 import io.github.kvxrlixd.thedaybetween.util.DayClock
-import java.time.YearMonth
-import io.github.kvxrlixd.thedaybetween.util.JournalStats
+import io.github.kvxrlixd.thedaybetween.util.JournalInsights
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
 fun InsightsScreen(
-    entries: List<DayEntry>,
+    insights: JournalInsights,
+    entriesByDate: Map<String, DayEntry>,
 ) {
     val extras = DayBetweenTheme.extras
-    val insights = remember(entries) { JournalStats.compute(entries) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -76,7 +77,6 @@ fun InsightsScreen(
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        // Top 2x2 metric grid
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -142,16 +142,8 @@ fun InsightsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "2 weeks ago",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extras.subtleText,
-                        )
-                        Text(
-                            text = "Today",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extras.subtleText,
-                        )
+                        Text("2 weeks ago", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+                        Text("Today", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
                     }
                 }
             }
@@ -180,7 +172,7 @@ fun InsightsScreen(
                     val targetFraction = if (totalMoods == 0) 0f else count.toFloat() / maxCount.toFloat()
                     val animatedFraction by animateFloatAsState(
                         targetValue = targetFraction,
-                        animationSpec = tween(420),
+                        animationSpec = tween(360),
                         label = "bar_${option.value}",
                     )
                     val barColor = extras.moodStrong[option.value - 1]
@@ -219,10 +211,9 @@ fun InsightsScreen(
             }
         }
 
-        // Year in Pixels
-        YearInPixelsCard(entries = entries)
+        // Single-Canvas Year in Pixels (fast GPU rendering!)
+        YearInPixelsCard(entriesByDate = entriesByDate)
 
-        // Best weekday card
         if (insights.bestWeekday != null && insights.bestWeekdayAvg != null) {
             val dayName = insights.bestWeekday.getDisplayName(TextStyle.FULL, Locale.getDefault())
             Surface(
@@ -277,22 +268,14 @@ private fun MetricCard(
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = extras.subtleText,
-            )
+            Text(label, style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
             Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary,
             )
-            Text(
-                text = sub,
-                style = MaterialTheme.typography.labelMedium,
-                color = extras.subtleText,
-            )
+            Text(sub, style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
         }
     }
 }
@@ -307,14 +290,13 @@ private fun MoodTrendChart(points: List<Pair<LocalDate, Int?>>) {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(140.dp),
+            .height(136.dp),
     ) {
         val padX = 12.dp.toPx()
         val padY = 14.dp.toPx()
         val usableW = (size.width - padX * 2).coerceAtLeast(1f)
         val usableH = (size.height - padY * 2).coerceAtLeast(1f)
 
-        // Subtle horizontal guide lines for moods 1, 3, 5
         listOf(1, 3, 5).forEach { level ->
             val y = padY + usableH * (1f - (level - 1) / 4f)
             drawLine(
@@ -328,19 +310,13 @@ private fun MoodTrendChart(points: List<Pair<LocalDate, Int?>>) {
         val stepX = if (points.size <= 1) usableW else usableW / (points.size - 1)
         val coords = points.mapIndexedNotNull { idx, (_, mood) ->
             if (mood == null) null
-            else {
-                val x = padX + stepX * idx
-                val y = padY + usableH * (1f - (mood - 1) / 4f)
-                Triple(x, y, mood)
-            }
+            else Triple(padX + stepX * idx, padY + usableH * (1f - (mood - 1) / 4f), mood)
         }
 
         if (coords.size >= 2) {
             val path = Path().apply {
                 moveTo(coords.first().first, coords.first().second)
-                for (i in 1 until coords.size) {
-                    lineTo(coords[i].first, coords[i].second)
-                }
+                for (i in 1 until coords.size) lineTo(coords[i].first, coords[i].second)
             }
             drawPath(
                 path = path,
@@ -350,22 +326,22 @@ private fun MoodTrendChart(points: List<Pair<LocalDate, Int?>>) {
         }
 
         coords.forEach { (x, y, mood) ->
-            drawCircle(
-                color = moodColors[(mood - 1).coerceIn(0, 4)],
-                radius = 5.dp.toPx(),
-                center = Offset(x, y),
-            )
+            drawCircle(color = moodColors[(mood - 1).coerceIn(0, 4)], radius = 5.dp.toPx(), center = Offset(x, y))
         }
     }
 }
 
 @Composable
-private fun YearInPixelsCard(entries: List<DayEntry>) {
+private fun YearInPixelsCard(entriesByDate: Map<String, DayEntry>) {
     val extras = DayBetweenTheme.extras
     val currentYear = remember { DayClock.today().year }
     var year by rememberSaveable { mutableIntStateOf(currentYear) }
-    val byDate = remember(entries) { entries.associateBy { it.date } }
-    val monthLetters = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
+    val monthLetters = remember { listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D") }
+    val monthLengths = remember(year) { (1..12).map { YearMonth.of(year, it).lengthOfMonth() } }
+
+    val emptyColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    val noteOnlyColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val moodColors = extras.moodStrong
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -411,9 +387,7 @@ private fun YearInPixelsCard(entries: List<DayEntry>) {
 
             Spacer(Modifier.height(6.dp))
 
-            // Month headers
             Row(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.width(20.dp))
                 monthLetters.forEach { letter ->
                     Text(
                         text = letter,
@@ -428,41 +402,38 @@ private fun YearInPixelsCard(entries: List<DayEntry>) {
 
             Spacer(Modifier.height(4.dp))
 
-            for (day in 1..31) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 1.dp),
-                ) {
-                    Text(
-                        text = if (day == 1 || day % 5 == 0) day.toString() else "",
-                        fontSize = 9.sp,
-                        color = extras.subtleText,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(18.dp),
-                    )
-                    for (month in 1..12) {
-                        val ym = YearMonth.of(year, month)
-                        if (day > ym.lengthOfMonth()) {
-                            Spacer(modifier = Modifier.weight(1f).height(9.dp))
-                        } else {
-                            val date = ym.atDay(day)
-                            val entry = byDate[date.toString()]
-                            val color = when {
-                                entry?.mood != null -> extras.moodStrong[(entry.mood - 1).coerceIn(0, 4)]
-                                entry != null && !entry.isEmpty -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(9.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(color),
-                            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(270.dp),
+            ) {
+                val cols = 12
+                val rows = 31
+                val gap = 2.5.dp.toPx()
+                val cellW = (size.width - gap * (cols - 1)) / cols
+                val cellH = (size.height - gap * (rows - 1)) / rows
+                val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+                for (month in 1..cols) {
+                    val daysInMonth = monthLengths[month - 1]
+                    val x = (month - 1) * (cellW + gap)
+                    val monthStr = if (month < 10) "0$month" else "$month"
+                    for (day in 1..daysInMonth) {
+                        val dayStr = if (day < 10) "0$day" else "$day"
+                        val key = "$year-$monthStr-$dayStr"
+                        val entry = entriesByDate[key]
+                        val color = when {
+                            entry?.mood != null -> moodColors[(entry.mood - 1).coerceIn(0, 4)]
+                            entry != null && !entry.isEmpty -> noteOnlyColor
+                            else -> emptyColor
                         }
+                        val y = (day - 1) * (cellH + gap)
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(x, y),
+                            size = Size(cellW, cellH),
+                            cornerRadius = radius,
+                        )
                     }
                 }
             }

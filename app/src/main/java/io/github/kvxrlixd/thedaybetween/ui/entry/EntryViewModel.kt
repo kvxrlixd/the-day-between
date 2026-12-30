@@ -11,13 +11,16 @@ import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.util.AppSettings
 import io.github.kvxrlixd.thedaybetween.util.AutoBackupHelper
 import io.github.kvxrlixd.thedaybetween.util.DayClock
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import io.github.kvxrlixd.thedaybetween.util.JournalInsights
+import io.github.kvxrlixd.thedaybetween.util.JournalStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class EntryViewModel(application: Application) : AndroidViewModel(application) {
@@ -28,11 +31,9 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
     var lastDeletedEntry: DayEntry? = null
         private set
 
-    /** Null while loading, so nothing can overwrite a saved day by mistake. */
     var entry by mutableStateOf<DayEntry?>(null)
         private set
 
-    /** The entry currently open in the full editor (may be today or a past day). */
     var editingEntry by mutableStateOf<DayEntry?>(null)
         private set
 
@@ -44,6 +45,12 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
     val starredEntries: StateFlow<List<DayEntry>> = repository.observeStarred()
         .map { list -> list.filter { it.hasStarredMemory } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Precomputed off the UI thread so the Insights tab opens instantaneously.
+    val insights: StateFlow<JournalInsights> = allEntries
+        .map { list -> JournalStats.compute(list) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JournalStats.compute(emptyList()))
 
     fun refresh() {
         val today = DayClock.today().toString()
