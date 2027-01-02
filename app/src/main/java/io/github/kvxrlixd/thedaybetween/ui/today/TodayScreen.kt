@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,7 +52,10 @@ import androidx.compose.ui.unit.sp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
-import io.github.kvxrlixd.thedaybetween.ui.components.DayHorizonArc
+import io.github.kvxrlixd.thedaybetween.ui.components.AddTaskReminderDialog
+import io.github.kvxrlixd.thedaybetween.ui.components.SkyBanner
+import io.github.kvxrlixd.thedaybetween.ui.components.SkyMode
+import io.github.kvxrlixd.thedaybetween.util.TaskReminder
 import io.github.kvxrlixd.thedaybetween.ui.components.MoodPicker
 import io.github.kvxrlixd.thedaybetween.ui.components.SaveStatusBadge
 import io.github.kvxrlixd.thedaybetween.ui.components.moodEmoji
@@ -70,8 +74,13 @@ fun TodayScreen(
     totalDays: Int,
     streak: Int,
     featuredMemory: DayEntry?,
+    skyMode: SkyMode,
+    use24HourTime: Boolean,
+    taskReminders: List<TaskReminder>,
     showDailyPrompt: Boolean,
     showWeekStrip: Boolean,
+    onSkyModeChange: (SkyMode) -> Unit,
+    onSaveReminder: (TaskReminder) -> Unit,
     onChange: ((DayEntry) -> DayEntry) -> Unit,
     onAddMore: () -> Unit,
     onOpenDate: (String) -> Unit,
@@ -86,7 +95,8 @@ fun TodayScreen(
     }
     val todayDate = remember(entry.date) { LocalDate.parse(entry.date) }
     val displayDate = remember(entry.date) { DayClock.formatFullDate(entry.date) }
-    val progress = remember(now) { DayClock.dayProgress(now) }
+    var showAddReminder by remember { mutableStateOf(false) }
+    val activeReminders = remember(taskReminders) { taskReminders.filter { it.enabled } }
     val filledCount = entry.filledPromptCount
     var promptOffset by rememberSaveable { mutableIntStateOf(0) }
     val promptText = remember(todayDate, promptOffset) { DailyPrompts.forDate(todayDate, promptOffset) }
@@ -133,7 +143,22 @@ fun TodayScreen(
             }
         }
 
-        DayHorizonArc(progress = progress)
+        if (showAddReminder) {
+            AddTaskReminderDialog(
+                use24HourTime = use24HourTime,
+                onSave = { r ->
+                    onSaveReminder(r)
+                    showAddReminder = false
+                },
+                onDismiss = { showAddReminder = false },
+            )
+        }
+
+        SkyBanner(
+            skyMode = skyMode,
+            use24HourTime = use24HourTime,
+            onSkyModeChange = onSkyModeChange,
+        )
 
         Text(
             text = stringResource(R.string.how_was_your_day),
@@ -206,6 +231,62 @@ fun TodayScreen(
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Quick task reminders card
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, extras.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable { showAddReminder = true },
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Bell,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (activeReminders.isEmpty()) "Set a task reminder"
+                        else activeReminders.first().title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (activeReminders.isEmpty()) "Tap to get reminded about a task"
+                        else "${activeReminders.first().formattedTime(use24HourTime)}  ${activeReminders.first().repeat.label}" +
+                            if (activeReminders.size > 1) "  (+${activeReminders.size - 1} more)" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = extras.subtleText,
+                    )
+                }
+                Text(
+                    text = "+",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Light,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }

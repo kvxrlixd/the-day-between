@@ -27,6 +27,7 @@ data class AppSettings(
     val use24HourTime: Boolean = false,
     val autoLockTimeoutSec: Int = 0,
     val blockScreenshots: Boolean = false,
+    val skyMode: String = "AUTO",
     val autoBackupTreeUri: String? = null,
 )
 
@@ -56,6 +57,7 @@ class AppPreferences(context: Context) {
             use24HourTime = prefs.getBoolean(KEY_USE_24H, false),
             autoLockTimeoutSec = prefs.getInt(KEY_AUTO_LOCK_TIMEOUT, 0),
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
+            skyMode = prefs.getString(KEY_SKY_MODE, "AUTO") ?: "AUTO",
             autoBackupTreeUri = prefs.getString(KEY_BACKUP_TREE_URI, null),
         )
     }
@@ -77,6 +79,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_USE_24H, next.use24HourTime)
             .putInt(KEY_AUTO_LOCK_TIMEOUT, next.autoLockTimeoutSec)
             .putBoolean(KEY_BLOCK_SCREENSHOTS, next.blockScreenshots)
+            .putString(KEY_SKY_MODE, next.skyMode)
             .putString(KEY_BACKUP_TREE_URI, next.autoBackupTreeUri)
             .apply()
     }
@@ -95,5 +98,6 @@ class AppPreferences(context: Context) {
         private const val KEY_AUTO_LOCK_TIMEOUT = "auto_lock_timeout_sec"
         private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
         private const val KEY_BACKUP_TREE_URI = "auto_backup_tree_uri"
+        private const val KEY_SKY_MODE = "sky_mode"
     }
 }

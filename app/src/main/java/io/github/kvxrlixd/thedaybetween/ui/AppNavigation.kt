@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kvxrlixd.thedaybetween.DayBetweenApp
 import io.github.kvxrlixd.thedaybetween.R
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
+import io.github.kvxrlixd.thedaybetween.ui.components.SkyMode
 import io.github.kvxrlixd.thedaybetween.ui.entry.EntryScreen
 import io.github.kvxrlixd.thedaybetween.ui.entry.EntryViewModel
 import io.github.kvxrlixd.thedaybetween.ui.history.HistoryScreen
@@ -71,6 +72,7 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
     val allEntries by viewModel.allEntries.collectAsState()
     val starredEntries by viewModel.starredEntries.collectAsState()
     val insights by viewModel.insights.collectAsState()
+    val taskReminders by viewModel.taskReminders.collectAsState()
 
     val entriesByDate = remember(allEntries) { allEntries.associateBy { it.date } }
     val savedDates = remember(allEntries) { allEntries.map { it.date }.toSet() }
@@ -188,8 +190,13 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                         totalDays = allEntries.size,
                         streak = streak,
                         featuredMemory = featuredMemory,
+                        skyMode = SkyMode.entries.firstOrNull { it.name == settings.skyMode } ?: SkyMode.AUTO,
+                        use24HourTime = settings.use24HourTime,
+                        taskReminders = taskReminders,
                         showDailyPrompt = settings.showDailyPrompt,
                         showWeekStrip = settings.showWeekStrip,
+                        onSkyModeChange = { mode -> viewModel.updateSettings { it.copy(skyMode = mode.name) } },
+                        onSaveReminder = viewModel::saveTaskReminder,
                         onChange = viewModel::updateToday,
                         onAddMore = {
                             viewModel.openEntryForEditing(todayEntry.date)
@@ -225,7 +232,11 @@ fun AppNavigation(viewModel: EntryViewModel = viewModel()) {
                     SettingsScreen(
                         settings = settings,
                         entries = allEntries,
+                        taskReminders = taskReminders,
                         lockManager = app.lockManager,
+                        onSaveTaskReminder = viewModel::saveTaskReminder,
+                        onToggleTaskReminder = viewModel::toggleTaskReminder,
+                        onDeleteTaskReminder = viewModel::deleteTaskReminder,
                         onUpdateSettings = viewModel::updateSettings,
                         onImportEntries = viewModel::importEntries,
                     )

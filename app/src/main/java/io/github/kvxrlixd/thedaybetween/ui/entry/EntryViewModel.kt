@@ -13,6 +13,8 @@ import io.github.kvxrlixd.thedaybetween.util.AutoBackupHelper
 import io.github.kvxrlixd.thedaybetween.util.DayClock
 import io.github.kvxrlixd.thedaybetween.util.JournalInsights
 import io.github.kvxrlixd.thedaybetween.util.JournalStats
+import io.github.kvxrlixd.thedaybetween.util.TaskReminder
+import io.github.kvxrlixd.thedaybetween.util.TaskReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,6 +40,7 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     val settings: StateFlow<AppSettings> = app.preferences.settings
+    val taskReminders: StateFlow<List<TaskReminder>> = app.taskReminderStore.reminders
 
     val allEntries: StateFlow<List<DayEntry>> = repository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -134,6 +137,22 @@ class EntryViewModel(application: Application) : AndroidViewModel(application) {
             delay(1_500L)
             AutoBackupHelper.writeBackup(app, treeUri, allEntries.value)
         }
+    }
+
+
+    fun saveTaskReminder(reminder: TaskReminder) {
+        app.taskReminderStore.upsert(reminder)
+        TaskReminderScheduler.schedule(app, reminder)
+    }
+
+    fun toggleTaskReminder(id: String, enabled: Boolean) {
+        val updated = app.taskReminderStore.setEnabled(id, enabled) ?: return
+        TaskReminderScheduler.schedule(app, updated)
+    }
+
+    fun deleteTaskReminder(id: String) {
+        app.taskReminderStore.delete(id)
+        TaskReminderScheduler.cancel(app, id)
     }
 
     suspend fun importEntries(entries: List<DayEntry>) {

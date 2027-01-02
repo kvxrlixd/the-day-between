@@ -14,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             val app = context.applicationContext as? DayBetweenApp ?: return
             ReminderScheduler.syncWithSettings(context, app.preferences.current)
+            TaskReminderScheduler.rescheduleAll(context, app.taskReminderStore.current)
         }
     }
 }

@@ -7,14 +7,16 @@ A daily journal app for Android.
 
 ## Features
 
-- **Today:** mood picker (1 to 5), quick note box, optional 7-day mood strip, daily writing prompt, **On this day** (1 year or 1 month ago), and starred notes from earlier.
-- **Full entry view:** five prompts (what I did, one thing to remember, a happy moment, a frustration, a future plan), star toggles, word count, copy, delete, and **Undo** snackbar after deleting.
+- **Live sky banner:** shows your current local time and time zone with minimal animated sky scenes (Dawn, Sun, Dusk, Night moon, Cloudy, Rain, Thunderstorm). Auto-switches by time of day, or tap it to pick one manually.
+- **Today:** mood picker (1 to 5), quick note box, task reminders card, optional 7-day mood strip, daily writing prompt, On this day, and starred notes from earlier.
+- **Task reminders:** create custom reminders with title, note, time, and repeat schedule (Once, Daily, Weekdays). Notifications include **Snooze 15m** and **Done** actions.
+- **Full entry view:** five prompts (what I did, one thing to remember, a happy moment, a frustration, a future plan), star toggles, word count, copy, delete, and Undo snackbar after deleting.
 - **History:** search across all entries, filter by starred or mood, and switch between list view and a color-coded month calendar.
-- **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, **Year in Pixels** (12-month color grid), and best day of the week.
-- **Daily reminder:** 8:00 pm notification in your local time zone with **Snooze 1h** and quick mood actions (**Okay** / **Great**) right on the notification. Customizable time and "skip if already logged" option in Settings.
-- **App lock:** optional custom-length PIN (4 to 12 digits), password, or fingerprint/face unlock hashed with PBKDF2WithHmacSHA256, progressive brute-force lockout (30s / 5m / 1h), configurable auto-lock timeout, **Lock now**, and an option to block screenshots and hide recent-app previews (`FLAG_SECURE`).
+- **Insights:** average mood, best streak, monthly count, total words, 14-day mood trend chart, mood breakdown bars, Year in Pixels (12-month Canvas grid), and best day of the week.
+- **Daily check-in reminder:** 8:00 pm notification in your local time zone with **Snooze 1h** and quick mood actions (**Okay** / **Great**).
+- **App lock:** custom-length PIN (4 to 12 digits), alphanumeric password, or native fingerprint/face unlock (`BiometricPrompt`), with PBKDF2WithHmacSHA256 hashing, progressive lockout, auto-lock timeout, and optional screenshot/preview blocking (`FLAG_SECURE`).
 - **Backups:** auto-backup to a chosen folder, manual JSON backup/restore, and readable `.txt` export.
-- **Appearance:** System, Light, and Dark themes, text size scale (Small to XL), customizable day cutoff hour (Midnight to 5 am), and 24-hour time option.
+- **Appearance:** smooth animated System / Light / Dark themes, text size scale (Small to XL), customizable day cutoff hour (Midnight to 5 am), and 24-hour time option.
 
 ## Privacy
 

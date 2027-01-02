@@ -58,7 +58,9 @@ import io.github.kvxrlixd.thedaybetween.data.DayEntry
 import io.github.kvxrlixd.thedaybetween.security.AppLockManager
 import io.github.kvxrlixd.thedaybetween.security.BiometricHelper
 import io.github.kvxrlixd.thedaybetween.security.LockType
+import io.github.kvxrlixd.thedaybetween.ui.components.AddTaskReminderDialog
 import io.github.kvxrlixd.thedaybetween.ui.components.AppIcons
+import io.github.kvxrlixd.thedaybetween.util.TaskReminder
 import io.github.kvxrlixd.thedaybetween.ui.lock.LockScreen
 import io.github.kvxrlixd.thedaybetween.ui.theme.DayBetweenTheme
 import io.github.kvxrlixd.thedaybetween.util.AppSettings
@@ -98,7 +100,11 @@ private val CutoffOptions = listOf(0, 2, 3, 4, 5)
 fun SettingsScreen(
     settings: AppSettings,
     entries: List<DayEntry>,
+    taskReminders: List<TaskReminder>,
     lockManager: AppLockManager,
+    onSaveTaskReminder: (TaskReminder) -> Unit,
+    onToggleTaskReminder: (String, Boolean) -> Unit,
+    onDeleteTaskReminder: (String) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onImportEntries: suspend (List<DayEntry>) -> Unit,
 ) {
@@ -117,6 +123,7 @@ fun SettingsScreen(
     var showTimeoutDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showCutoffDialog by remember { mutableStateOf(false) }
+    var showTaskDialog by remember { mutableStateOf(false) }
 
     // Modal Lock flows
     when (lockFlow) {
@@ -268,6 +275,17 @@ fun SettingsScreen(
                 showFontDialog = false
             },
             onDismiss = { showFontDialog = false },
+        )
+    }
+
+    if (showTaskDialog) {
+        AddTaskReminderDialog(
+            use24HourTime = settings.use24HourTime,
+            onSave = { r ->
+                onSaveTaskReminder(r)
+                showTaskDialog = false
+            },
+            onDismiss = { showTaskDialog = false },
         )
     }
 
@@ -562,6 +580,58 @@ fun SettingsScreen(
             }
         }
 
+        // Task reminders
+        SectionCard(title = "Task reminders") {
+            if (taskReminders.isEmpty()) {
+                Text(
+                    text = "Add reminders for specific tasks like reading, walks, or medicine.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extras.subtleText,
+                )
+            } else {
+                taskReminders.forEachIndexed { idx, r ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = extras.cardBorder, modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "${r.formattedTime(settings.use24HourTime)}  ${r.repeat.label}" +
+                                    if (r.note.isNotBlank()) "  ${r.note}" else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extras.subtleText,
+                            )
+                        }
+                        Switch(
+                            checked = r.enabled,
+                            onCheckedChange = { enabled -> onToggleTaskReminder(r.id, enabled) },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = { onDeleteTaskReminder(r.id) }) {
+                            Icon(
+                                AppIcons.Trash,
+                                contentDescription = "Delete reminder",
+                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { showTaskDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Add task reminder")
+            }
+        }
+
         // Appearance & writing (clean rows, no horizontal scrolling!)
         SectionCard(title = "Appearance & writing") {
             ThemeSegmentedControl(
@@ -676,7 +746,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("The Day Between", style = MaterialTheme.typography.bodyLarge)
-                Text("v0.4", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
+                Text("v0.5", style = MaterialTheme.typography.labelMedium, color = extras.subtleText)
             }
             Spacer(Modifier.height(4.dp))
             Text(
